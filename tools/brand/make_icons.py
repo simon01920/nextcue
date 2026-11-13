@@ -68,6 +68,10 @@ def main() -> None:
     full = square_icon(1024, colour, 0.56)
     maskable = square_icon(1024, colour, 0.44)  # inside the 80% safe zone
 
+    mark = Image.open(BRAND / "source_mark.png").convert("RGBA")
+    mark = mark.crop(mark.getbbox())
+    mark.resize((round(mark.width * 240 / mark.height), 240), Image.LANCZOS).save(
+        BRAND / "mark.png", optimize=True)          # wordmark logo
     save(sq, BRAND / "icon.png", 256)                     # in-app mark
     save(sq, ROOT / "functions" / "assets" / "logo.png", 128)  # emails
     save(sq, ROOT / "web" / "favicon.png", 64)

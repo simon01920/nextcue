@@ -1,12 +1,11 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
 
-import '../data/repository.dart';
-import '../models/models.dart';
+import '../data/onboarding_art.dart';
 import '../theme/tokens.dart';
 import '../widgets/brand.dart';
-import '../widgets/cover_resize_image.dart';
 
 /// First-launch onboarding, styled after inspiration/onboarding: a
 /// full-bleed hero still under a dark scrim, wordmark up top, big two-line
@@ -58,7 +57,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     ),
   ];
 
-  Future<List<MediaTitle>>? _backdrop;
+  final _random = Random();
+  List<String>? _art;
+  bool? _artWide;
 
   @override
   void dispose() {
@@ -78,33 +79,40 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    _backdrop ??= context.read<ContentRepository>().topForYou();
     return Scaffold(
       backgroundColor: AppColors.bgPrimary,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Hero backdrop: first trending banner; gradient if offline.
-          FutureBuilder<List<MediaTitle>>(
-            future: _backdrop,
-            builder: (context, snap) {
-              final url = snap.data
-                  ?.map((t) => t.banner ?? t.poster)
-                  .whereType<String>()
-                  .cast<String?>()
-                  .firstWhere((u) => u != null, orElse: () => null);
-              if (url == null) return const _FallbackBackdrop();
-              final size = MediaQuery.sizeOf(context) *
-                  MediaQuery.devicePixelRatioOf(context);
-              return Image(
-                image: CoverResizeImage(NetworkImage(url),
-                    width: size.width.ceil(), height: size.height.ceil()),
+          // One curated, text-free backdrop per page (posters on phones,
+          // wide art on tablets/desktop), cross-fading as pages change.
+          LayoutBuilder(builder: (context, box) {
+            final wide = box.maxWidth > box.maxHeight;
+            if (_art == null || _artWide != wide) {
+              _artWide = wide;
+              _art = pickOnboardingArt(_random, count: _pages.length, wide: wide);
+            }
+            return AnimatedSwitcher(
+              duration: const Duration(milliseconds: 450),
+              child: Image.network(
+                _art![_index],
+                key: ValueKey(_art![_index]),
+                width: box.maxWidth,
+                height: box.maxHeight,
                 fit: BoxFit.cover,
+                // Faces sit in the upper part of posters.
+                alignment: wide ? Alignment.center : const Alignment(0, -0.4),
+                // The art is at most 1000 px tall; smooth the upscale.
+                filterQuality: FilterQuality.high,
                 gaplessPlayback: true,
+                excludeFromSemantics: true,
+                frameBuilder: (_, child, frame, sync) => sync || frame != null
+                    ? child
+                    : const _FallbackBackdrop(),
                 errorBuilder: (_, __, ___) => const _FallbackBackdrop(),
-              );
-            },
-          ),
+              ),
+            );
+          }),
           // Readability scrim.
           const DecoratedBox(
             decoration: BoxDecoration(

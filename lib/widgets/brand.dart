@@ -28,7 +28,10 @@ class BingelyWordmark extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const BingelyMark(size: 44),
+        Image.asset('assets/brand/mark.png',
+            height: 40,
+            filterQuality: FilterQuality.medium,
+            excludeFromSemantics: true),
         const SizedBox(width: AppSpacing.md),
         Text(
           'NextCue',

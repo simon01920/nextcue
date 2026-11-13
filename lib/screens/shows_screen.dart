@@ -13,6 +13,7 @@ import '../widgets/poster.dart';
 import '../widgets/swipe_to_watch.dart';
 import '../widgets/title_actions.dart';
 import '../widgets/top_tabs.dart';
+import '../widgets/ad_slot.dart';
 import '../widgets/watch_history.dart';
 
 class ShowsScreen extends StatefulWidget {
@@ -237,6 +238,8 @@ class _WatchlistBodyState extends State<_WatchlistBody> {
             if (caughtUp.isNotEmpty)
               SliverToBoxAdapter(child: _CaughtUpSection(entries: caughtUp)),
             ..._section('CONTINUE WATCHING', continueWatching),
+            // After the active pile, never between a show and its check.
+            const SliverToBoxAdapter(child: AdSlot(placement: 'watchlist')),
             ..._section("HAVEN'T WATCHED FOR A WHILE", stale),
             ..._section('NOT STARTED', notStarted),
             // Bottom inset keeps the last row clear of the floating glass nav.

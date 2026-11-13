@@ -10,6 +10,7 @@ import '../services/api_cache.dart';
 import '../services/justwatch_api.dart';
 import '../state/app_state.dart';
 import '../theme/tokens.dart';
+import '../widgets/ad_slot.dart';
 import '../widgets/brand.dart';
 import '../widgets/common.dart';
 import '../widgets/poster.dart';
@@ -307,6 +308,7 @@ class _AboutTab extends StatelessWidget {
         _Survey(title: title),
         const Divider(),
         _ShowInfo(title: title),
+        const AdSlot(placement: 'title_about'),
         if (title.cast.isNotEmpty) ...[
           const SectionHeader('Cast'),
           _CastRail(cast: title.cast),

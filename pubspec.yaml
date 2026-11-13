@@ -40,6 +40,7 @@ flutter:
   assets:
     - assets/icons/
     - assets/brand/icon.png
+    - assets/brand/mark.png
     - assets/animations/
     - assets/plates/
     - assets/plates/shelf/
