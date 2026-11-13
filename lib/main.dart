@@ -76,6 +76,8 @@ Future<void> main() async {
   final onboarded =
       ValueNotifier<bool>(prefs.getBool('nextcue.onboarded') ?? false);
   await auth.restore();
+  // An email link (verify address / reset password) opens the app here.
+  await auth.handleEmailLink(Uri.base);
   if (auth.account != null) {
     await appState.bind(auth.account!.uid, seedDemo: auth.isSeededProfile);
     if (auth.account!.email == demoEmail) {

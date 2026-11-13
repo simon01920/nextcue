@@ -1,5 +1,29 @@
 
-## Verification emails (6-digit code)
+## Email links (verify address, reset password)
+
+Firebase's emails embed the project's original browser API key. That key
+was revoked when the keys were rotated, so Firebase's own link page
+(`<project>.firebaseapp.com/__/auth/action`) answers every link with
+"expired or already used". The app therefore completes links itself:
+`AuthController.handleEmailLink` reads `?mode=...&oobCode=...` at startup,
+confirms the address (or opens the new-password screen) with the app's own
+key.
+
+One-time console step, or the emails keep pointing at Firebase's page:
+
+1. Firebase console -> Authentication -> Templates -> Email address
+   verification -> edit (pencil) -> "Customize action URL".
+2. Enter the address the web app runs at. For local testing
+   `http://localhost:8099` (run with `--web-port 8099`); later the live
+   site, e.g. `https://nextcue.cc`. The setting is shared by all templates.
+3. The domain must be listed under Authentication -> Settings -> Authorized
+   domains (localhost already is).
+
+## Backup: verification emails with a 6-digit code
+
+Off by default. Build with `--dart-define=EMAIL_CODES=true` (or
+`EMAIL_CODES=true` in `.env`) after deploying the functions below.
+
 
 New email/password accounts confirm their address with a code (`123-456`)
 sent in a branded email. Two Cloud Functions in `functions/` do it:
@@ -9,8 +33,6 @@ Codes are stored hashed in `emailCodes/{uid}` (clients have no access), last
 The email's button opens `<APP_URL>/#/verify-email?code=…`, which fills the
 code in and confirms it.
 
-Until the functions are deployed the app falls back to Firebase's own
-link email automatically.
 
 One-time setup:
 

@@ -14,8 +14,12 @@ import '../widgets/common.dart';
 /// (see buildRouter). The email's button opens `/verify-email?code=…`,
 /// which arrives as [initialCode] and is submitted straight away.
 class VerifyEmailScreen extends StatefulWidget {
-  const VerifyEmailScreen({super.key, this.initialCode});
+  const VerifyEmailScreen(
+      {super.key, this.initialCode, this.codes = FirebaseAuthService.emailCodes});
   final String? initialCode;
+
+  /// Code entry (the backup system) instead of the emailed link.
+  final bool codes;
   @override
   State<VerifyEmailScreen> createState() => _VerifyEmailScreenState();
 }
@@ -58,7 +62,10 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   @override
   void initState() {
     super.initState();
-    _linkSent = context.read<AuthController>().lastEmailWasLink;
+    final auth = context.read<AuthController>();
+    _linkSent = auth.lastEmailWasLink || !widget.codes;
+    _message = auth.needsVerification ? auth.notice : null;
+    _isError = _message != null;
     final initial = CodeInputFormatter.digits(widget.initialCode ?? '');
     if (initial.isNotEmpty) {
       _code.text = CodeInputFormatter.format(initial);
@@ -151,12 +158,17 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                       style: AppTextStyles.sectionHeader),
                   const SizedBox(height: AppSpacing.sm),
                   Text(
-                    'We emailed a 6-digit code to $email. Enter it below. '
-                    "Check your spam folder if it isn't there.",
+                    _linkSent
+                        ? 'We emailed a confirmation link to $email. Open it '
+                            'on this device, then come back. Check your spam '
+                            "folder if it isn't there."
+                        : 'We emailed a 6-digit code to $email. Enter it below. '
+                            "Check your spam folder if it isn't there.",
                     textAlign: TextAlign.center,
                     style: AppTextStyles.subtitle,
                   ),
                   const SizedBox(height: AppSpacing.xl),
+                  if (!_linkSent) ...[
                   Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: AppSpacing.md),
@@ -194,7 +206,8 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                       onSubmitted: (_) => _confirm(),
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.lg),
+                    const SizedBox(height: AppSpacing.lg),
+                  ],
                   _busy
                       ? const Center(
                           child: SizedBox(
@@ -202,7 +215,15 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                               height: 28,
                               child: CircularProgressIndicator(
                                   strokeWidth: 3, color: AppColors.accent)))
-                      : BrandButton(label: 'CONFIRM', onTap: _confirm),
+                      : _linkSent
+                          ? BrandButton(
+                              label: "I'VE OPENED THE LINK",
+                              onTap: () => _run((a) async =>
+                                  await a.refreshVerification()
+                                      ? null
+                                      : 'Not confirmed yet. Open the link in '
+                                          'the email first.'))
+                          : BrandButton(label: 'CONFIRM', onTap: _confirm),
                   if (_message != null) ...[
                     const SizedBox(height: AppSpacing.md),
                     Semantics(
@@ -222,18 +243,6 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                             : 'Send the email again',
                         style: AppTextStyles.linkText),
                   ),
-                  if (_linkSent)
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => _run((a) async =>
-                              await a.refreshVerification()
-                                  ? null
-                                  : 'Not confirmed yet. Open the link in the '
-                                      'email first.'),
-                      child: Text('I opened the link',
-                          style: AppTextStyles.linkText),
-                    ),
                   TextButton(
                     onPressed: _busy
                         ? null

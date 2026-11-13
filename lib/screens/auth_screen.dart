@@ -205,6 +205,13 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                     ),
                   ),
+                if (_error == null &&
+                    context.watch<AuthController>().notice != null) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  Text(context.watch<AuthController>().notice!,
+                      style: AppTextStyles.subtitle
+                          .copyWith(color: AppColors.textPrimary)),
+                ],
                 if (_error != null) ...[
                   const SizedBox(height: AppSpacing.md),
                   Text(

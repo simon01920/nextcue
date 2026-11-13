@@ -9,6 +9,20 @@ import 'package:showtrack/services/auth_service.dart';
 class _CodeAuth extends LocalAuthService {
   final confirmed = <String>[];
   int sends = 0;
+  final applied = <String>[];
+  bool verified = true;
+  @override
+  Future<void> applyVerificationLink(String oobCode) async {
+    if (oobCode == 'bad') throw AuthException('That link has expired or was already used. Ask for a new email.');
+    applied.add(oobCode);
+  }
+
+  @override
+  Future<String> checkPasswordResetLink(String oobCode) async => 'jane@b.co';
+  String? newPassword;
+  @override
+  Future<void> confirmPasswordReset(String oobCode, String newPassword) async =>
+      this.newPassword = newPassword;
   @override
   Future<bool> sendEmailVerification() async {
     sends++;
@@ -29,7 +43,7 @@ Future<(AuthController, _CodeAuth)> _pump(WidgetTester t, {String? code}) async 
   await t.runAsync(() => auth.register('jane@b.co', 'Tape4Rewind', 'Jane'));
   await t.pumpWidget(ChangeNotifierProvider.value(
     value: auth,
-    child: MaterialApp(home: VerifyEmailScreen(initialCode: code)),
+    child: MaterialApp(home: VerifyEmailScreen(initialCode: code, codes: true)),
   ));
   return (auth, service);
 }
@@ -73,5 +87,53 @@ void main() {
     expect(find.textContaining('Sent a new code'), findsOneWidget);
     await t.pump(const Duration(seconds: 61));
     expect(find.text('Send the email again'), findsOneWidget);
+  });
+
+  group('email links opened in the app', () {
+    Uri link(String mode, String code) =>
+        Uri.parse('http://localhost:8099/?mode=$mode&oobCode=$code&apiKey=x&lang=en#/login');
+
+    test('a verification link confirms the address', () async {
+      SharedPreferences.setMockInitialValues({});
+      final service = _CodeAuth();
+      final auth = AuthController(service);
+      await auth.handleEmailLink(link('verifyEmail', 'abc'));
+      expect(service.applied, ['abc']);
+      expect(auth.notice, 'Email confirmed. Log in to continue.');
+    });
+
+    test('a dead link says so; a normal launch does nothing', () async {
+      SharedPreferences.setMockInitialValues({});
+      final auth = AuthController(_CodeAuth());
+      await auth.handleEmailLink(Uri.parse('http://localhost:8099/#/login'));
+      expect(auth.notice, isNull);
+      await auth.handleEmailLink(link('verifyEmail', 'bad'));
+      expect(auth.notice, contains('expired'));
+    });
+
+    test('a reset link asks for a new password and enforces the rules', () async {
+      SharedPreferences.setMockInitialValues({});
+      final service = _CodeAuth();
+      final auth = AuthController(service);
+      await auth.handleEmailLink(link('resetPassword', 'r1'));
+      expect(auth.resetCode, 'r1');
+      expect(auth.resetEmail, 'jane@b.co');
+      expect(() => auth.completePasswordReset('jane1234'), throwsA(isA<AuthException>()));
+      await auth.completePasswordReset('Tape4Rewind');
+      expect(service.newPassword, 'Tape4Rewind');
+      expect(auth.resetCode, isNull);
+      expect(auth.notice, contains('Password changed'));
+    });
+  });
+
+  testWidgets('link mode: no code field, a button to re-check', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    final auth = AuthController(_CodeAuth());
+    await t.runAsync(() => auth.register('jane@b.co', 'Tape4Rewind', 'Jane'));
+    await t.pumpWidget(ChangeNotifierProvider.value(
+        value: auth, child: const MaterialApp(home: VerifyEmailScreen(codes: false))));
+    expect(find.byKey(const Key('verifyCodeField')), findsNothing);
+    expect(find.text("I'VE OPENED THE LINK"), findsOneWidget);
+    expect(find.textContaining('confirmation link'), findsOneWidget);
   });
 }

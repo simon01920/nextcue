@@ -68,6 +68,20 @@ abstract class AuthService {
   /// Whether the most recent verification email was a link, not a code.
   bool lastEmailWasLink = false;
 
+  /// Completes a link from a Firebase email inside the app. Firebase's own
+  /// link page can't be used: emails embed the project's original API key,
+  /// which was revoked, so that page always reports "expired".
+  /// Confirms the address from a verification link's `oobCode`.
+  Future<void> applyVerificationLink(String oobCode) async =>
+      throw AuthException('Links need an online account.');
+
+  /// The email a password-reset link's `oobCode` is for (throws if invalid).
+  Future<String> checkPasswordResetLink(String oobCode) async =>
+      throw AuthException('Links need an online account.');
+
+  Future<void> confirmPasswordReset(String oobCode, String newPassword) async =>
+      throw AuthException('Links need an online account.');
+
   /// Confirms the address with the emailed code.
   Future<void> confirmVerificationCode(String code) async =>
       throw AuthException('Codes need an online account.');
@@ -462,8 +476,32 @@ class FirebaseAuthService extends AuthService {
   FirebaseFunctions get _functions =>
       FirebaseFunctions.instanceFor(region: 'europe-west1');
 
+  /// The 6-digit code emails (functions/) are the backup system: switched
+  /// on with --dart-define=EMAIL_CODES=true once the functions are deployed.
+  static const bool emailCodes = bool.fromEnvironment('EMAIL_CODES');
+
+  @override
+  Future<void> applyVerificationLink(String oobCode) async {
+    await _guard('Confirming the email', () => _auth.applyActionCode(oobCode));
+    await _auth.currentUser?.reload();
+  }
+
+  @override
+  Future<String> checkPasswordResetLink(String oobCode) => _guard(
+      'Checking the link', () => _auth.verifyPasswordResetCode(oobCode));
+
+  @override
+  Future<void> confirmPasswordReset(String oobCode, String newPassword) =>
+      _guard('Changing the password',
+          () => _auth.confirmPasswordReset(code: oobCode, newPassword: newPassword));
+
   @override
   Future<bool> sendEmailVerification() async {
+    if (!emailCodes) {
+      await _guard('Sending the email', () => _user.sendEmailVerification());
+      lastEmailWasLink = true;
+      return false;
+    }
     try {
       await _functions.httpsCallable('sendVerificationCode').call<dynamic>();
       lastEmailWasLink = false;
@@ -553,6 +591,9 @@ String friendlyFirebaseError(String code, String action) => switch (code) {
     'Sign-in is not allowed from this address. Open the app at localhost or the live site.',
   'invalid-email' => 'Enter a valid email address.',
   'weak-password' => 'That password is too weak.',
+  'expired-action-code' ||
+  'invalid-action-code' =>
+    'That link has expired or was already used. Ask for a new email.',
   'requires-recent-login' =>
     'For security, log out and log in again, then retry.',
   'too-many-requests' when action == 'Sending the email' =>
@@ -628,6 +669,53 @@ class AuthController extends ChangeNotifier {
       _account != null && !_account!.emailVerified && _account!.email != demoEmail;
 
   bool get lastEmailWasLink => service.lastEmailWasLink;
+
+  /// A one-off message for the login/verify screens ("Email confirmed...").
+  String? notice;
+
+  /// Set while a password-reset link is being completed (router shows the
+  /// new-password screen).
+  String? resetCode;
+  String? resetEmail;
+
+  /// Handles the `?mode=...&oobCode=...` a Firebase email link opens the
+  /// app with. Call once at startup, after [restore].
+  Future<void> handleEmailLink(Uri uri) async {
+    final code = uri.queryParameters['oobCode'];
+    if (code == null || code.isEmpty) return;
+    try {
+      switch (uri.queryParameters['mode']) {
+        case 'verifyEmail':
+          await service.applyVerificationLink(code);
+          if (_account != null) await refreshVerification();
+          notice =
+              _account == null ? 'Email confirmed. Log in to continue.' : null;
+        case 'resetPassword':
+          resetEmail = await service.checkPasswordResetLink(code);
+          resetCode = code;
+      }
+    } on AuthException catch (e) {
+      // Reloading a used link is not an error once the address is confirmed.
+      if (_account == null || needsVerification) notice = e.message;
+    }
+    notifyListeners();
+  }
+
+  Future<void> completePasswordReset(String newPassword) async {
+    final problems = passwordProblems(newPassword, email: resetEmail ?? '');
+    if (problems.isNotEmpty) {
+      throw AuthException('Password needs: ${problems.join(', ').toLowerCase()}.');
+    }
+    await service.confirmPasswordReset(resetCode!, newPassword);
+    cancelPasswordReset(notice: 'Password changed. Log in with the new one.');
+  }
+
+  void cancelPasswordReset({String? notice}) {
+    resetCode = null;
+    resetEmail = null;
+    this.notice = notice;
+    notifyListeners();
+  }
 
   /// Sends a fresh verification email; true when it contains a code.
   Future<bool> resendVerification() => service.sendEmailVerification();
