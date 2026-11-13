@@ -84,6 +84,10 @@ class MediaTitle {
   final String? poster;
   final String? banner;
   final String yearLine; // "2014 - 2015" or "2021"
+
+  /// IMDb id ("tt0903747") when the source knows it; identifies the title
+  /// across services regardless of its name.
+  final String? imdbId;
   final String metaLine; // "1 season • Ended • Fuji TV" or "4h 2m • Action…"
   final List<String> genres;
   final String? synopsis;
@@ -101,6 +105,7 @@ class MediaTitle {
     this.poster,
     this.banner,
     this.yearLine = '',
+    this.imdbId,
     this.metaLine = '',
     this.genres = const [],
     this.synopsis,

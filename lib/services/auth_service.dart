@@ -498,6 +498,8 @@ class FirebaseAuthService extends AuthService {
 /// credential is incorrect, malformed or has expired."); map the common
 /// codes to plain sentences.
 String friendlyFirebaseError(String code, String action) => switch (code) {
+  _ when code.startsWith('requests-from-referer') =>
+    'Sign-in is not allowed from this address. Open the app at localhost or the live site.',
   'invalid-email' => 'Enter a valid email address.',
   'weak-password' => 'That password is too weak.',
   'requires-recent-login' =>

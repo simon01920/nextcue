@@ -162,6 +162,7 @@ class TvdbRepository implements ContentRepository {
 
     final title = MediaTitle(
       id: id,
+      imdbId: imdbIdOf(ext),
       kind: MediaKind.show,
       name: _englishName(ext),
       poster: TvdbApi.absoluteImage(ext['image'] as String?),
@@ -233,6 +234,15 @@ class TvdbRepository implements ContentRepository {
     return ext['overview'] as String?;
   }
 
+  /// IMDb id from TVDB's remoteIds ("tt..."), if listed.
+  static String? imdbIdOf(Map<String, dynamic> ext) {
+    for (final r in (ext['remoteIds'] as List? ?? const [])) {
+      final id = (r as Map)['id'];
+      if (id is String && RegExp(r'^tt\d+$').hasMatch(id)) return id;
+    }
+    return null;
+  }
+
   String? _firstArtwork(Map<String, dynamic> ext, int type) {
     final artworks =
         (ext['artworks'] as List? ?? const []).cast<Map<String, dynamic>>();
@@ -250,6 +260,7 @@ class TvdbRepository implements ContentRepository {
     final runtime = ext['runtime'] as int? ?? 0;
     final title = MediaTitle(
       id: id,
+      imdbId: imdbIdOf(ext),
       kind: MediaKind.movie,
       name: ext['name'] as String? ?? 'Unknown',
       poster: TvdbApi.absoluteImage(ext['image'] as String?),

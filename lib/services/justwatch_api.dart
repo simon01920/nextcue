@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ui' show PlatformDispatcher;
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 
 import 'api_cache.dart';
@@ -38,9 +39,11 @@ class JustWatchApi {
   static const _endpoint = 'https://apis.justwatch.com/graphql';
   static const _query = r'''
 query S($f: TitleFilter!, $country: Country!, $language: Language!) {
-  popularTitles(country: $country, filter: $f, first: 5) {
+  popularTitles(country: $country, filter: $f, first: 10) {
     edges { node {
-      content(country: $country, language: $language) { originalReleaseYear }
+      content(country: $country, language: $language) {
+        title originalTitle originalReleaseYear externalIds { imdbId }
+      }
       offers(country: $country, platform: WEB) {
         monetizationType standardWebURL
         package { clearName icon(profile: S100) }
@@ -55,10 +58,13 @@ query S($f: TitleFilter!, $country: Country!, $language: Language!) {
     return c == null || c.isEmpty ? 'SK' : c.toUpperCase();
   }
 
-  Future<List<WatchOffer>> offers({
+  /// Offers for the title; empty when JustWatch doesn't list it for the
+  /// country, null when JustWatch couldn't be reached.
+  Future<List<WatchOffer>?> offers({
     required String name,
     required bool isShow,
     int? year,
+    String? imdbId,
     String? countryCode,
   }) async {
     final vars = {
@@ -84,27 +90,68 @@ query S($f: TitleFilter!, $country: Country!, $language: Language!) {
       final body = cache == null
           ? await fetch()
           : await cache.through(
-              key: 'justwatch:${jsonEncode(vars)}',
+              key: 'justwatch:${ApiCache.hashKey(_query)}:${jsonEncode(vars)}',
               ttl: const Duration(hours: 24),
               fetch: fetch);
-      return parseOffers(body, year: year);
-    } catch (_) {
-      return const [];
+      return parseOffers(body, name: name, year: year, imdbId: imdbId);
+    } catch (e) {
+      debugPrint('JustWatch: request failed for "$name": $e');
+      return null;
     }
   }
 
-  /// Picks the search result released in [year] (else the top one) and
-  /// returns one offer per service, cheapest way first.
-  static List<WatchOffer> parseOffers(String body, {int? year}) {
+  /// Letters and digits only, lowercased: "Dexter: New Blood" -> "dexternewblood".
+  static String _norm(String s) =>
+      s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
+
+  /// The search result that IS this title, or null. Never "the closest":
+  /// sequels and spin-offs share most of a name (Dexter / Dexter: New Blood
+  /// / Dexter: Resurrection), and showing another show's services is worse
+  /// than showing none.
+  ///  1. Same IMDb id, when both sides have one.
+  ///  2. Otherwise the exact same title (ignoring case and punctuation),
+  ///     released within a year of [year] when that is known, and not
+  ///     carrying a different IMDb id.
+  static Map? matchTitle(List edges,
+      {required String name, int? year, String? imdbId}) {
+    final nodes = [for (final e in edges) (e as Map)['node'] as Map];
+    Map content(Map n) => n['content'] as Map? ?? const {};
+    String? imdb(Map n) =>
+        (content(n)['externalIds'] as Map?)?['imdbId'] as String?;
+    if (imdbId != null) {
+      for (final n in nodes) {
+        if (imdb(n) == imdbId) return n;
+      }
+    }
+    final want = _norm(name);
+    for (final n in nodes) {
+      final c = content(n);
+      final titles = {
+        _norm('${c['title'] ?? ''}'),
+        _norm('${c['originalTitle'] ?? ''}'),
+      };
+      if (!titles.contains(want)) continue;
+      if (imdbId != null && imdb(n) != null) continue; // a different title
+      final y = c['originalReleaseYear'];
+      if (year != null && y is int && (y - year).abs() > 1) continue;
+      return n;
+    }
+    return null;
+  }
+
+  /// One offer per service for the matching result, cheapest way first.
+  static List<WatchOffer> parseOffers(String body,
+      {required String name, int? year, String? imdbId}) {
     final edges = (((jsonDecode(body) as Map)['data'] as Map?)?['popularTitles']
             as Map?)?['edges'] as List? ??
         const [];
-    if (edges.isEmpty) return const [];
-    Map node(dynamic e) => (e as Map)['node'] as Map;
-    final match = edges.map(node).firstWhere(
-          (n) => year != null && (n['content'] as Map?)?['originalReleaseYear'] == year,
-          orElse: () => node(edges.first),
-        );
+    final match = matchTitle(edges, name: name, year: year, imdbId: imdbId);
+    if (match == null) {
+      // Shows in `flutter run` / the browser console when checking a title.
+      debugPrint('JustWatch: no match for "$name" ($year, $imdbId) among '
+          '${[for (final e in edges) ((e as Map)['node'] as Map)['content']]}');
+      return const [];
+    }
     const rank = {'FREE': 0, 'ADS': 1, 'FLATRATE': 2, 'RENT': 3, 'BUY': 4};
     final offers = [
       for (final o in (match['offers'] as List? ?? const []).cast<Map>())

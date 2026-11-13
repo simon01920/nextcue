@@ -330,7 +330,7 @@ class _WhereToWatch extends StatefulWidget {
 }
 
 class _WhereToWatchState extends State<_WhereToWatch> {
-  late final Future<List<WatchOffer>> _offers = watchOffersFor(context, widget.title);
+  late final Future<List<WatchOffer>?> _offers = watchOffersFor(context, widget.title);
 
   @override
   Widget build(BuildContext context) {
@@ -342,15 +342,19 @@ class _WhereToWatchState extends State<_WhereToWatch> {
           Text('Where to watch',
               style: AppTextStyles.sectionHeader.copyWith(fontSize: 18)),
           const SizedBox(height: AppSpacing.sm),
-          FutureBuilder<List<WatchOffer>>(
+          FutureBuilder<List<WatchOffer>?>(
             future: _offers,
             builder: (context, snap) {
-              if (!snap.hasData) {
+              if (snap.connectionState != ConnectionState.done) {
                 return Text('Looking it up…', style: AppTextStyles.subtitle);
               }
-              final offers = snap.data!;
+              final offers = snap.data;
+              if (offers == null) {
+                return Text("Couldn't check right now. Try again later.",
+                    style: AppTextStyles.subtitle);
+              }
               if (offers.isEmpty) {
-                return Text('Not available to stream in ${JustWatchApi.country}',
+                return Text('Not listed on JustWatch for ${JustWatchApi.country}',
                     style: AppTextStyles.subtitle);
               }
               return SizedBox(
@@ -373,10 +377,11 @@ class _WhereToWatchState extends State<_WhereToWatch> {
 }
 
 /// Offers for [title] in the user's country, via JustWatch.
-Future<List<WatchOffer>> watchOffersFor(BuildContext context, MediaTitle title) {
+Future<List<WatchOffer>?> watchOffersFor(BuildContext context, MediaTitle title) {
   final year = int.tryParse(RegExp(r'\d{4}').firstMatch(title.yearLine)?[0] ?? '');
   return JustWatchApi(cache: context.read<ApiCache>())
-      .offers(name: title.name, isShow: title.isShow, year: year);
+      .offers(
+          name: title.name, isShow: title.isShow, year: year, imdbId: title.imdbId);
 }
 
 class _OfferTile extends StatelessWidget {
@@ -854,7 +859,7 @@ class _MoreTab extends StatefulWidget {
 }
 
 class _MoreTabState extends State<_MoreTab> {
-  late final Future<List<WatchOffer>> _offers = watchOffersFor(context, widget.title);
+  late final Future<List<WatchOffer>?> _offers = watchOffersFor(context, widget.title);
 
   @override
   Widget build(BuildContext context) {
@@ -868,7 +873,7 @@ class _MoreTabState extends State<_MoreTab> {
         children: [
           Text('WHERE DID YOU WATCH?', style: AppTextStyles.captionCaps),
           const SizedBox(height: AppSpacing.md),
-          FutureBuilder<List<WatchOffer>>(
+          FutureBuilder<List<WatchOffer>?>(
             future: _offers,
             builder: (context, snap) {
               final options = [
