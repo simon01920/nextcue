@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -59,8 +60,17 @@ abstract class AuthService {
   Future<Account> signInWithApple() async =>
       throw AuthException('Apple sign-in needs an online account.');
 
-  /// (Re)sends the verification email to the signed-in account.
-  Future<void> sendEmailVerification() async {}
+  /// (Re)sends the verification email to the signed-in account. True when
+  /// it carries a code to type in ([confirmVerificationCode]); false when
+  /// it is Firebase's link email (the code backend isn't deployed).
+  Future<bool> sendEmailVerification() async => false;
+
+  /// Whether the most recent verification email was a link, not a code.
+  bool lastEmailWasLink = false;
+
+  /// Confirms the address with the emailed code.
+  Future<void> confirmVerificationCode(String code) async =>
+      throw AuthException('Codes need an online account.');
 
   /// The signed-in account re-read from the backend (to pick up a
   /// verification made in another tab or app).
@@ -270,7 +280,11 @@ class FirebaseAuthService extends AuthService {
       );
       final name = displayName.trim();
       if (name.isNotEmpty) await cred.user!.updateDisplayName(name);
-      await cred.user!.sendEmailVerification();
+      try {
+        await sendEmailVerification();
+      } on AuthException {
+        // The account exists; the verify screen offers to send again.
+      }
       // The User object from the credential predates updateDisplayName.
       final a = _map(cred.user!);
       return name.isEmpty
@@ -445,9 +459,46 @@ class FirebaseAuthService extends AuthService {
     }
   }
 
+  FirebaseFunctions get _functions =>
+      FirebaseFunctions.instanceFor(region: 'europe-west1');
+
   @override
-  Future<void> sendEmailVerification() =>
-      _guard('Sending the email', () => _user.sendEmailVerification());
+  Future<bool> sendEmailVerification() async {
+    try {
+      await _functions.httpsCallable('sendVerificationCode').call<dynamic>();
+      lastEmailWasLink = false;
+      return true;
+    } on FirebaseFunctionsException catch (e) {
+      // Our own refusals (rate limit, mail provider down) carry a message
+      // for the user. Anything else means the functions aren't deployed or
+      // reachable: fall back to Firebase's link email.
+      if (e.code == 'resource-exhausted' || e.code == 'unavailable') {
+        throw AuthException(e.message ?? 'Could not send the code.');
+      }
+      debugPrint('sendVerificationCode unavailable (${e.code}), sending link');
+    } catch (e) {
+      debugPrint('sendVerificationCode failed ($e), sending link');
+    }
+    await _guard('Sending the email', () => _user.sendEmailVerification());
+    lastEmailWasLink = true;
+    return false;
+  }
+
+  @override
+  Future<void> confirmVerificationCode(String code) async {
+    try {
+      await _functions
+          .httpsCallable('confirmVerificationCode')
+          .call<dynamic>({'code': code});
+    } on FirebaseFunctionsException catch (e) {
+      throw AuthException(e.code == 'invalid-argument'
+          ? (e.message ?? "That code isn't right.")
+          : 'Could not check the code. Try again.');
+    }
+    // Pick up emailVerified on this device (and in the ID token).
+    await _user.reload();
+    await _auth.currentUser?.getIdToken(true);
+  }
 
   @override
   Future<Account?> reload() async {
@@ -576,7 +627,16 @@ class AuthController extends ChangeNotifier {
   bool get needsVerification =>
       _account != null && !_account!.emailVerified && _account!.email != demoEmail;
 
-  Future<void> resendVerification() => service.sendEmailVerification();
+  bool get lastEmailWasLink => service.lastEmailWasLink;
+
+  /// Sends a fresh verification email; true when it contains a code.
+  Future<bool> resendVerification() => service.sendEmailVerification();
+
+  /// Confirms the emailed code; the router leaves the verify screen.
+  Future<void> confirmVerificationCode(String code) async {
+    await service.confirmVerificationCode(code);
+    await refreshVerification();
+  }
 
   /// Re-reads the account; true once the email has been verified.
   Future<bool> refreshVerification() async {

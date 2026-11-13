@@ -125,7 +125,8 @@ GoRouter buildRouter(AuthController auth,
       ),
       GoRoute(
         path: '/verify-email',
-        builder: (c, s) => const VerifyEmailScreen(),
+        builder: (c, s) =>
+            VerifyEmailScreen(initialCode: s.uri.queryParameters['code']),
       ),
       GoRoute(
         path: '/collection',
