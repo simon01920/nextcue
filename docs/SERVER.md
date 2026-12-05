@@ -35,7 +35,7 @@ app.
 | File | Needed for |
 |---|---|
 | `nextcue.tvdb_api_key` | the TVDB proxy (required) |
-| `nextcue.smtp_pass` | sending code emails (mailbox `noreply@nextcue.cc`, Spacemail SMTP) |
+| `nextcue.smtp_pass` | sending code emails (Spacemail login `info@nextcue.cc`; mail is sent from its alias `noreply@`) |
 | `nextcue.firebase_service_account` | marking accounts verified (service account JSON) |
 
 The code endpoints answer 503 until both of the last two exist, and the app
