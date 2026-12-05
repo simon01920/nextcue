@@ -14,11 +14,11 @@ import '../widgets/common.dart';
 /// (see buildRouter). The email's button opens `/verify-email?code=…`,
 /// which arrives as [initialCode] and is submitted straight away.
 class VerifyEmailScreen extends StatefulWidget {
-  const VerifyEmailScreen(
-      {super.key, this.initialCode, this.codes = FirebaseAuthService.emailCodes});
+  const VerifyEmailScreen({super.key, this.initialCode, this.codes = true});
   final String? initialCode;
 
-  /// Code entry (the backup system) instead of the emailed link.
+  /// Code entry; false forces the link view (the server falls back to
+  /// Firebase's link email when codes aren't set up).
   final bool codes;
   @override
   State<VerifyEmailScreen> createState() => _VerifyEmailScreenState();
@@ -53,8 +53,8 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   String? _message;
   bool _isError = false;
 
-  /// The last email was Firebase's link email, not a code (the code backend
-  /// isn't deployed): offer the "I opened the link" check as well.
+  /// The last email was Firebase's link email, not a code (codes aren't set
+  /// up on the API server): offer the "I opened the link" check as well.
   bool _linkSent = false;
   int _cooldown = 0;
   Timer? _tick;

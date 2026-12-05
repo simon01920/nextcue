@@ -15,7 +15,6 @@ String _searchBody(String name) => jsonEncode({
       ],
     });
 
-const _loginBody = '{"status":"success","data":{"token":"tok"}}';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -51,9 +50,6 @@ void main() {
   test('retries once after a 429 and then succeeds', () async {
     var searchCalls = 0;
     final client = MockClient((req) async {
-      if (req.url.path.endsWith('/login')) {
-        return http.Response(_loginBody, 200);
-      }
       searchCalls++;
       if (searchCalls == 1) {
         return http.Response('rate limited', 429, headers: {'retry-after': '1'});
@@ -72,9 +68,6 @@ void main() {
       () async {
     var searchCalls = 0;
     final client = MockClient((req) async {
-      if (req.url.path.endsWith('/login')) {
-        return http.Response(_loginBody, 200);
-      }
       searchCalls++;
       return http.Response('rate limited', 429, headers: {'retry-after': '1'});
     });
@@ -85,14 +78,11 @@ void main() {
     expect(searchCalls, 2, reason: 'initial attempt + exactly one retry');
   });
 
-  test('a cache hit performs no network call at all (not even login)',
+  test('a cache hit performs no network call at all',
       () async {
     var networkCalls = 0;
     final client = MockClient((req) async {
       networkCalls++;
-      if (req.url.path.endsWith('/login')) {
-        return http.Response(_loginBody, 200);
-      }
       return http.Response(_searchBody('Arrival'), 200);
     });
 
@@ -108,15 +98,24 @@ void main() {
 
     expect(results.first['name'], 'Arrival');
     expect(networkCalls, callsAfterFirst,
-        reason: 'cached response must skip both login and the request');
+        reason: 'cached response must skip the request');
+  });
+
+  test('calls go to the NextCue server with no TVDB credentials', () async {
+    final seen = <http.BaseRequest>[];
+    final client = MockClient((req) async {
+      seen.add(req);
+      return http.Response(_searchBody('Dune'), 200);
+    });
+    await TvdbApi(client: client).search('dune');
+    expect(seen.single.url.toString(),
+        startsWith('https://api.nextcue.cc/tvdb/v4/search?'));
+    expect(seen.single.headers.containsKey('Authorization'), isFalse);
   });
 
   test('failed responses are never cached', () async {
     var attempts = 0;
     final client = MockClient((req) async {
-      if (req.url.path.endsWith('/login')) {
-        return http.Response(_loginBody, 200);
-      }
       attempts++;
       if (attempts == 1) return http.Response('boom', 500);
       return http.Response(_searchBody('Solaris'), 200);

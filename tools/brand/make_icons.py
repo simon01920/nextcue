@@ -7,7 +7,7 @@ Sources (assets/brand/):
   source_mark.png  the play-mark alone, transparent
 
 Outputs: in-app mark, web favicon + PWA icons, Android launcher icons,
-iOS AppIcon set, and the logo attached to emails (functions/assets).
+iOS AppIcon set, and the logo attached to emails (server/assets).
 """
 from pathlib import Path
 
@@ -73,7 +73,7 @@ def main() -> None:
     mark.resize((round(mark.width * 240 / mark.height), 240), Image.LANCZOS).save(
         BRAND / "mark.png", optimize=True)          # wordmark logo
     save(sq, BRAND / "icon.png", 256)                     # in-app mark
-    save(sq, ROOT / "functions" / "assets" / "logo.png", 128)  # emails
+    save(sq, ROOT / "server" / "assets" / "logo.png", 128)  # emails
     save(sq, ROOT / "web" / "favicon.png", 64)
     save(sq, ROOT / "web" / "icons" / "Icon-192.png", 192)
     save(sq, ROOT / "web" / "icons" / "Icon-512.png", 512)

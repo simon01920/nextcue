@@ -8,7 +8,7 @@ import 'repository.dart';
 /// rail. Watch list / upcoming derive from the signed-in account's tracked
 /// statuses in AppState. Titles cached in memory per session.
 ///
-/// When no TVDB_API_KEY is configured, AniList (keyless, CORS-enabled)
+/// When no NEXTCUE_API server is configured, AniList (keyless, CORS-enabled)
 /// takes over search / trending / detail so the app stays fully usable —
 /// those titles use canonical ids 'series-al-<n>' / 'movie-al-<n>'.
 class TvdbRepository implements ContentRepository {

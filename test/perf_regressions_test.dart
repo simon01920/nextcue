@@ -10,9 +10,8 @@ import 'package:showtrack/services/tvdb_api.dart';
 import 'package:showtrack/state/app_state.dart';
 
 /// Cover for the smoothness/perf pass: memoized futures, parallel loads,
-/// one shared TVDB login, episode pagination and coalesced persistence.
+/// episode pagination and coalesced persistence.
 
-const _loginBody = '{"status":"success","data":{"token":"tok"}}';
 
 Map<String, dynamic> _ep(int s, int n) => {
       'seasonNumber': s,
@@ -27,20 +26,13 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('TvdbRepository', () {
-    late int logins;
     late Map<String, int> gets;
     late TvdbRepository repo;
     late AppState state;
 
     setUp(() async {
-      logins = 0;
       gets = {};
       final client = MockClient((req) async {
-        if (req.url.path.endsWith('/login')) {
-          logins++;
-          await Future<void>.delayed(const Duration(milliseconds: 5));
-          return http.Response(_loginBody, 200);
-        }
         gets.update(req.url.path, (v) => v + 1, ifAbsent: () => 1);
         final path = req.url.path;
         if (path.contains('/episodes/')) {
@@ -58,7 +50,7 @@ void main() {
         if (path.contains('/extended')) {
           return http.Response(
               jsonEncode({
-                'data': {'name': 'Show ${path.split('/')[3]}'}
+                'data': {'name': 'Show ${path.split('/')[4]}'}
               }),
               200);
         }
@@ -80,7 +72,7 @@ void main() {
       expect(identical(a, b), isTrue);
       await a;
       expect(identical(repo.titleById('series-1'), a), isTrue);
-      expect(gets['/v4/series/1/extended'], 1);
+      expect(gets['/tvdb/v4/series/1/extended'], 1);
     });
 
     test('long shows load every episode page', () async {
@@ -88,22 +80,18 @@ void main() {
       expect(t.seasons.single.episodes.length, 520);
     });
 
-    test('parallel watch-list load shares a single login', () async {
+    test('parallel watch-list load returns every show in order', () async {
       for (var i = 1; i <= 5; i++) {
         state.setStatus('series-$i', TrackStatus.watching);
       }
       final list = await repo.showWatchlist();
       expect(list.map((e) => e.title.id),
           ['series-1', 'series-2', 'series-3', 'series-4', 'series-5']);
-      expect(logins, 1);
     });
 
     test('a failed title load is retried on the next call', () async {
       var fail = true;
       final client = MockClient((req) async {
-        if (req.url.path.endsWith('/login')) {
-          return http.Response(_loginBody, 200);
-        }
         if (fail) return http.Response('nope', 500);
         if (req.url.path.contains('/episodes/')) {
           return http.Response('{"data":{"episodes":[]}}', 200);

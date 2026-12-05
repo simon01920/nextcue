@@ -16,15 +16,6 @@
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },
-  "functions": {
-    "source": "functions",
-    "ignore": [
-      "node_modules",
-      ".git",
-      "test",
-      ".env.example"
-    ]
-  },
   "hosting": {
     "public": "build/web",
     "ignore": [
@@ -79,9 +70,6 @@
     },
     "ui": {
       "enabled": true
-    },
-    "functions": {
-      "port": 5001
     }
   }
 }

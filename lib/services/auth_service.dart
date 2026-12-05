@@ -1,15 +1,16 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'auth_provider_config.dart';
 import 'demo_seed.dart' show demoEmail;
 import 'password_policy.dart';
+import 'tvdb_api.dart' show TvdbApi;
 
 /// A signed-in Bingely account.
 @immutable
@@ -473,12 +474,27 @@ class FirebaseAuthService extends AuthService {
     }
   }
 
-  FirebaseFunctions get _functions =>
-      FirebaseFunctions.instanceFor(region: 'europe-west1');
-
-  /// The 6-digit code emails (functions/) are the backup system: switched
-  /// on with --dart-define=EMAIL_CODES=true once the functions are deployed.
-  static const bool emailCodes = bool.fromEnvironment('EMAIL_CODES');
+  /// POSTs to the NextCue API server (server/, docs/SERVER.md) as the
+  /// signed-in user. Returns the status and the decoded JSON body.
+  Future<(int, Map<String, dynamic>)> _api(String path,
+      [Map<String, dynamic>? body]) async {
+    final token = await _user.getIdToken();
+    final res = await http
+        .post(Uri.parse('${TvdbApi.server}$path'),
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode(body ?? const {}))
+        .timeout(const Duration(seconds: 20));
+    Map<String, dynamic> json;
+    try {
+      json = jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (_) {
+      json = const {};
+    }
+    return (res.statusCode, json);
+  }
 
   @override
   Future<void> applyVerificationLink(String oobCode) async {
@@ -497,25 +513,22 @@ class FirebaseAuthService extends AuthService {
 
   @override
   Future<bool> sendEmailVerification() async {
-    if (!emailCodes) {
-      await _guard('Sending the email', () => _user.sendEmailVerification());
-      lastEmailWasLink = true;
-      return false;
-    }
     try {
-      await _functions.httpsCallable('sendVerificationCode').call<dynamic>();
-      lastEmailWasLink = false;
-      return true;
-    } on FirebaseFunctionsException catch (e) {
-      // Our own refusals (rate limit, mail provider down) carry a message
-      // for the user. Anything else means the functions aren't deployed or
-      // reachable: fall back to Firebase's link email.
-      if (e.code == 'resource-exhausted' || e.code == 'unavailable') {
-        throw AuthException(e.message ?? 'Could not send the code.');
+      final (status, body) = await _api('/auth/send-code');
+      if (status == 200) {
+        lastEmailWasLink = false;
+        return true;
       }
-      debugPrint('sendVerificationCode unavailable (${e.code}), sending link');
+      // Our own refusals (rate limit, mail provider down) carry a message
+      // for the user. 503 means codes aren't set up on the server yet.
+      if (status != 503) {
+        throw AuthException(
+            body['error'] as String? ?? 'Could not send the code.');
+      }
+    } on AuthException {
+      rethrow;
     } catch (e) {
-      debugPrint('sendVerificationCode failed ($e), sending link');
+      debugPrint('send-code unreachable ($e), sending link');
     }
     await _guard('Sending the email', () => _user.sendEmailVerification());
     lastEmailWasLink = true;
@@ -524,14 +537,15 @@ class FirebaseAuthService extends AuthService {
 
   @override
   Future<void> confirmVerificationCode(String code) async {
+    final (int, Map<String, dynamic>) r;
     try {
-      await _functions
-          .httpsCallable('confirmVerificationCode')
-          .call<dynamic>({'code': code});
-    } on FirebaseFunctionsException catch (e) {
-      throw AuthException(e.code == 'invalid-argument'
-          ? (e.message ?? "That code isn't right.")
-          : 'Could not check the code. Try again.');
+      r = await _api('/auth/confirm-code', {'code': code});
+    } catch (_) {
+      throw AuthException('Could not check the code. Try again.');
+    }
+    if (r.$1 != 200) {
+      throw AuthException(r.$2['error'] as String? ??
+          'Could not check the code. Try again.');
     }
     // Pick up emailVerified on this device (and in the ID token).
     await _user.reload();

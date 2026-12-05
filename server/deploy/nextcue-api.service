@@ -1,0 +1,43 @@
+; NextCue API (TVDB proxy + cache, verification codes) on 127.0.0.1:8090.
+; Install: docs/SERVER.md. Secrets are systemd credentials in /etc/credstore
+; (root 0400): nextcue.tvdb_api_key (required), nextcue.smtp_pass and
+; nextcue.firebase_service_account (both needed for verification codes).
+[Unit]
+Description=NextCue API on 127.0.0.1:8090
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=nextcue
+WorkingDirectory=/opt/nextcue-api/server
+EnvironmentFile=/etc/nextcue/api.env
+ImportCredential=nextcue.*
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server.js
+Restart=on-failure
+RestartSec=3
+RestartPreventExitStatus=78
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+UMask=0077
+MemoryMax=384M
+
+[Install]
+WantedBy=multi-user.target

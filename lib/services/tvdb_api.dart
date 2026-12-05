@@ -5,13 +5,14 @@ import 'package:http/http.dart' as http;
 import 'api_cache.dart';
 import 'rate_limiter.dart';
 
-/// Thin TheTVDB v4 client. The API key is injected at build time via
-/// --dart-define=TVDB_API_KEY=... and is never committed as a literal
-/// (contract §9). CORS verified: api4.thetvdb.com allows browser calls.
+/// Thin TheTVDB v4 client. Calls go through the NextCue API server
+/// (server/, docs/SERVER.md), which holds the TVDB key, logs in, and caches
+/// every response, so the app ships no key. Point it elsewhere with
+/// --dart-define=NEXTCUE_API=http://localhost:8090 for local work.
 ///
 /// Responses are served through [ApiCache] when one is supplied, so repeat
 /// requests never re-spend the free-tier quota. Cache hits skip both the
-/// network and the token refresh.
+/// network.
 class TvdbApi {
   TvdbApi({http.Client? client, ApiCache? cache, RateLimiter? limiter})
     : _client = client ?? http.Client(),
@@ -29,19 +30,20 @@ class TvdbApi {
   /// modest budget and backs off fully after a 429.
   final RateLimiter limiter;
 
-  static const String _base = 'https://api4.thetvdb.com/v4';
-  static const String apiKey = String.fromEnvironment('TVDB_API_KEY');
+  static const String server = String.fromEnvironment(
+    'NEXTCUE_API',
+    defaultValue: 'https://api.nextcue.cc',
+  );
+  static const String _base = '$server/tvdb/v4';
 
   /// A stalled connection must end in the error state, not an endless
   /// spinner.
   static const Duration requestTimeout = Duration(seconds: 15);
 
-  String? _token;
-  DateTime _tokenTime = DateTime.fromMillisecondsSinceEpoch(0);
   final http.Client _client;
   final ApiCache? _cache;
 
-  bool get isConfigured => apiKey.isNotEmpty;
+  bool get isConfigured => server.isNotEmpty;
 
   /// How long each endpoint class stays fresh. Artwork and episode lists
   /// change rarely; trending shifts through the day.
@@ -50,37 +52,6 @@ class TvdbApi {
     if (path.contains('/filter')) return const Duration(hours: 6);
     if (path.contains('/artworks')) return const Duration(days: 7);
     return const Duration(hours: 24);
-  }
-
-  Future<String> _login() async {
-    final res = await _client
-        .post(
-          Uri.parse('$_base/login'),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({'apikey': apiKey}),
-        )
-        .timeout(requestTimeout);
-    if (res.statusCode != 200) {
-      throw TvdbException('login failed: HTTP ${res.statusCode}');
-    }
-    final data = jsonDecode(res.body) as Map<String, dynamic>;
-    return (data['data'] as Map<String, dynamic>)['token'] as String;
-  }
-
-  Future<void>? _loginInFlight;
-
-  /// One login for every request that finds the token missing or expired at
-  /// the same moment (screens load several titles in parallel), instead of
-  /// one POST /login each.
-  Future<void> _refreshToken() {
-    return _loginInFlight ??= _login()
-        .then((t) {
-          _token = t;
-          _tokenTime = DateTime.now();
-        })
-        .whenComplete(() {
-          _loginInFlight = null;
-        });
   }
 
   Future<Map<String, dynamic>> _get(
@@ -100,22 +71,11 @@ class TvdbApi {
     return jsonDecode(body) as Map<String, dynamic>;
   }
 
-  /// Performs the actual request, refreshing the token when needed and
-  /// honouring a single `Retry-After` backoff on HTTP 429. Returns the raw
+  /// Performs the actual request, honouring a single `Retry-After` backoff on HTTP 429. Returns the raw
   /// body so the cache can store it verbatim; only 200s ever get here.
   Future<String> _fetchRaw(String path, Uri uri) => limiter.run(() async {
-    if (_token == null ||
-        DateTime.now().difference(_tokenTime) > const Duration(hours: 20)) {
-      await _refreshToken();
-    }
-    Future<http.Response> get() => _client
-        .get(uri, headers: {'Authorization': 'Bearer $_token'})
-        .timeout(requestTimeout);
+    Future<http.Response> get() => _client.get(uri).timeout(requestTimeout);
     var res = await get();
-    if (res.statusCode == 401) {
-      await _refreshToken();
-      res = await get();
-    }
     if (res.statusCode == 429) {
       final wait = retryAfterDelay(res.headers['retry-after']);
       // Pause every request, not just this one.

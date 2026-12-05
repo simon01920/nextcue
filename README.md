@@ -7,7 +7,7 @@ photographic VHS shelf for your collection. Package name: `showtrack`.
 
 ```bash
 flutter pub get
-cp .env.example .env          # then fill in TVDB_API_KEY
+cp .env.example .env
 tools/firebase_env.sh         # adds the Firebase API keys to .env
 flutter run -d chrome --dart-define-from-file=.env
 ```
@@ -15,8 +15,10 @@ flutter run -d chrome --dart-define-from-file=.env
 `.env` is git-ignored: API keys never go into the repository. A build
 without the Firebase keys runs on on-device accounts.
 
-Without `TVDB_API_KEY` the app falls back to keyless AniList data (and the
-shelf prints tapes from AniList covers and banners). Never commit the key.
+TVDB data comes through the NextCue API server (`https://api.nextcue.cc`,
+see [docs/SERVER.md](docs/SERVER.md)), which keeps the TVDB key and caches
+responses. The app holds no TVDB key. With `NEXTCUE_API=` (empty) it falls
+back to keyless AniList data.
 Tests and static analysis:
 
 ```bash
