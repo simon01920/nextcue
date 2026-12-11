@@ -101,6 +101,13 @@ class TvdbApi {
     return Duration(seconds: secs.clamp(1, 10));
   }
 
+  /// /search/remoteid/{id}: TVDB series/movies known by an outside id
+  /// (an IMDb `tt…`). Rows look like `{series: {...}}` or `{movie: {...}}`.
+  Future<List<Map<String, dynamic>>> searchRemoteId(String remoteId) async {
+    final body = await _get('/search/remoteid/${Uri.encodeComponent(remoteId)}');
+    return (body['data'] as List? ?? const []).cast<Map<String, dynamic>>();
+  }
+
   /// /search — type: 'series' | 'movie' | null (both).
   Future<List<Map<String, dynamic>>> search(
     String query, {

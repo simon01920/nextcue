@@ -133,6 +133,7 @@ class TvdbRepository implements ContentRepository {
             still: TvdbApi.absoluteImage(e['image'] as String?),
             airDate: airRaw == null ? null : DateTime.tryParse(airRaw),
             synopsis: e['overview'] as String?,
+            tvdbId: e['id'] as int?,
           ));
     }
     final seasons = seasonsMap.entries

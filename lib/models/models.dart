@@ -27,6 +27,10 @@ class EpisodeRef {
   final String? synopsis;
   final double? rating;
 
+  /// TheTVDB's own episode id (Trakt syncs episodes by it); null for
+  /// AniList-backed and mock episodes.
+  final int? tvdbId;
+
   const EpisodeRef({
     required this.id,
     required this.season,
@@ -38,6 +42,7 @@ class EpisodeRef {
     this.watched = false,
     this.synopsis,
     this.rating,
+    this.tvdbId,
   });
 
   String get code => 'S${_p(season)} | E${_p(number)}';
@@ -57,6 +62,7 @@ class EpisodeRef {
         watched: watched ?? this.watched,
         synopsis: synopsis,
         rating: rating,
+        tvdbId: tvdbId,
       );
 }
 
