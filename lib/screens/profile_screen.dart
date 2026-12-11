@@ -30,12 +30,14 @@ class ProfileScreen extends StatelessWidget {
         .idsWithStatus(TrackStatus.completed)
         .where((i) => i.startsWith('movie'))
         .length;
-    final stats = <StatCard>[
-      StatCard(label: 'TV time', units: _timeUnits(watchedEpisodes * 24)),
-      StatCard(label: 'Episodes watched', value: '$watchedEpisodes'),
-      StatCard(label: 'Movie time', units: _timeUnits(moviesWatched * 110)),
-      StatCard(label: 'Movies watched', value: '$moviesWatched'),
-    ];
+    List<StatCard> cards(int episodes, int epMinutes, int movies, int movieMinutes) => [
+          StatCard(label: 'TV time', units: _timeUnits(epMinutes)),
+          StatCard(label: 'Episodes watched', value: '$episodes'),
+          StatCard(label: 'Movie time', units: _timeUnits(movieMinutes)),
+          StatCard(label: 'Movies watched', value: '$movies'),
+        ];
+    final localStats = cards(watchedEpisodes, watchedEpisodes * 24,
+        moviesWatched, moviesWatched * 110);
 
     final favourites = appState.favoriteIds;
     final trackedShows =
@@ -48,10 +50,17 @@ class ProfileScreen extends StatelessWidget {
       padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       children: [
         _Header(name: account?.displayName ?? 'Guest'),
-        _CountsBar(
-          following: seeded ? 11 : 0,
-          followers: seeded ? 18 : 0,
-          comments: seeded ? 39 : 0,
+        // With Trakt connected: real minutes watched and follow counts.
+        FutureBuilder<UserProfile>(
+          future: context.read<ContentRepository>().profile(),
+          builder: (context, snap) {
+            final p = _isTrakt(snap.data) ? snap.data : null;
+            return _CountsBar(
+              following: p?.following ?? (seeded ? 11 : 0),
+              followers: p?.followers ?? (seeded ? 18 : 0),
+              comments: p?.comments ?? (seeded ? 39 : 0),
+            );
+          },
         ),
         // VHS favourites shelf — favourites live here now.
         Padding(
@@ -87,7 +96,18 @@ class ProfileScreen extends StatelessWidget {
         const SizedBox(height: AppSpacing.sm),
         VhsShelf(ids: favourites),
         SectionHeader('Stats', onMore: () => context.push('/stats')),
-        _StatCards(cards: stats),
+        FutureBuilder<UserProfile>(
+          future: context.read<ContentRepository>().profile(),
+          builder: (context, snap) {
+            final t = {for (final c in snap.data?.stats ?? const <StatCard>[])
+              c.label: int.tryParse(c.value) ?? 0};
+            return _StatCards(
+                cards: !_isTrakt(snap.data)
+                    ? localStats
+                    : cards(t['episodes']!, t['episodeMinutes']!, t['movies']!,
+                        t['movieMinutes']!));
+          },
+        ),
         SectionHeader('Shows', onMore: () => context.go('/shows/watchlist')),
         _IdsRail(ids: trackedShows, emptyHint: 'Track shows to see them here'),
         SectionHeader('Movies', onMore: () => context.go('/movies/watchlist')),
@@ -98,6 +118,11 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 }
+
+/// A profile from Trakt's /users/me/stats (TvdbRepository.profile): its
+/// stat cards carry raw numbers under fixed keys.
+bool _isTrakt(UserProfile? p) =>
+    p != null && p.stats.any((c) => c.label == 'episodeMinutes');
 
 class _Header extends StatelessWidget {
   final String name;

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../models/models.dart';
 import '../services/anilist_api.dart';
 import '../services/trakt_api.dart';
@@ -24,12 +26,21 @@ class TvdbRepository implements ContentRepository {
   late final TraktIds? _traktIds =
       trakt != null && trakt!.isConfigured ? TraktIds(trakt!, tvdb) : null;
 
+  /// Whether the user's Trakt account is connected (TraktAuth.connected):
+  /// the connected extras (calendar, recommendations, stats, follows) are
+  /// only asked for then.
+  final bool Function() traktConnected;
+  bool get _connected => _traktIds != null && traktConnected();
+
   TvdbRepository({
     required this.tvdb,
     required this.anilist,
     required this.appState,
     this.trakt,
+    this.traktConnected = _never,
   });
+
+  static bool _never() => false;
 
   final Map<String, MediaTitle> _cache = {};
 
@@ -485,6 +496,13 @@ class TvdbRepository implements ContentRepository {
 
   @override
   Future<List<UpcomingItem>> showUpcoming() async {
+    if (_connected) {
+      try {
+        return await _traktUpcoming();
+      } catch (_) {
+        // Fall back to the TVDB air dates below.
+      }
+    }
     final now = DateTime.now();
     final items = <UpcomingItem>[];
     final ids = appState.trackedIds.where((i) => i.startsWith('series'));
@@ -540,11 +558,70 @@ class TvdbRepository implements ContentRepository {
   }
 
   @override
-  Future<List<MediaTitle>> topForYou() => _memoList('topForYou', () async {
-        // AniList wiring: trending anime as the personalized rail.
-        final anime = await anilist.trendingAnime();
-        return anime.map(_fromAniList).toList();
+  Future<List<MediaTitle>> topForYou() {
+    if (_connected) {
+      return _memoList('topForYou:trakt', () async {
+        try {
+          final list = await _traktTiles(MediaKind.show,
+              '/recommendations/shows', {'limit': '15', 'ignore_collected': 'true'},
+              signedIn: true);
+          if (list.isNotEmpty) return list;
+        } catch (_) {}
+        return _aniTop();
       });
+    }
+    return _memoList('topForYou', _aniTop);
+  }
+
+  /// AniList trending anime: the "Top for you" rail without Trakt.
+  Future<List<MediaTitle>> _aniTop() async =>
+      (await anilist.trendingAnime()).map(_fromAniList).toList();
+
+  /// The connected user's Trakt calendar (next 33 days), with real air
+  /// times.
+  Future<List<UpcomingItem>> _traktUpcoming() async {
+    final now = DateTime.now();
+    final start = '${now.year}-${now.month.toString().padLeft(2, '0')}-'
+        '${now.day.toString().padLeft(2, '0')}';
+    final rows = (await trakt!.get('/calendars/my/shows/$start/33',
+            signedIn: true) as List? ?? const [])
+        .cast<Map<String, dynamic>>();
+    final items = await Future.wait(rows.map((r) async {
+      final show = r['show'] as Map<String, dynamic>? ?? const {};
+      final ep = r['episode'] as Map<String, dynamic>? ?? const {};
+      final tvdbId = (show['ids'] as Map?)?['tvdb'];
+      final aired = DateTime.tryParse(r['first_aired'] as String? ?? '')?.toLocal();
+      if (tvdbId is! int || aired == null) return null;
+      String poster = '';
+      try {
+        poster = TvdbApi.absoluteImage(
+                (await tvdb.baseRecord(tvdbId, movie: false))['image'] as String?) ??
+            '';
+      } catch (_) {}
+      final s = ep['season'] as int? ?? 0, n = ep['number'] as int? ?? 0;
+      final days = DateTime(aired.year, aired.month, aired.day)
+          .difference(DateTime(now.year, now.month, now.day))
+          .inDays;
+      return UpcomingItem(
+        titleId: 'series-$tvdbId',
+        showName: show['title'] as String? ?? '',
+        poster: poster,
+        episode: EpisodeRef(
+          id: _episodeId('series-$tvdbId', s, n),
+          season: s,
+          number: n,
+          title: ep['title'] as String? ?? 'Episode $n',
+          airDate: aired,
+          tvdbId: (ep['ids'] as Map?)?['tvdb'] as int?,
+        ),
+        daysUntil: days,
+        airTime: '${aired.hour.toString().padLeft(2, '0')}:'
+            '${aired.minute.toString().padLeft(2, '0')}',
+        isLatest: true,
+      );
+    }));
+    return items.whereType<UpcomingItem>().toList();
+  }
 
   @override
   Future<List<MediaTitle>> search(String query, MediaKind? kind) async {
@@ -874,12 +951,21 @@ class TvdbRepository implements ContentRepository {
       : _memoList('anticipated:${kind.name}',
           () => _traktList(kind, 'anticipated'));
 
-  /// A Trakt list (`trending`, `anticipated`, `popular`) as rail tiles:
-  /// Trakt names the titles, TVDB supplies the posters.
-  Future<List<MediaTitle>> _traktList(MediaKind kind, String list) async {
+  /// A Trakt list (`trending`, `anticipated`, `popular`) as rail tiles.
+  Future<List<MediaTitle>> _traktList(MediaKind kind, String list) =>
+      _traktTiles(kind, '/${kind == MediaKind.movie ? 'movies' : 'shows'}/$list',
+          {'limit': '15'});
+
+  /// Trakt items at [path] as rail tiles: Trakt names the titles, TVDB
+  /// supplies the posters. Public lists are cached for an hour.
+  Future<List<MediaTitle>> _traktTiles(
+      MediaKind kind, String path, Map<String, String> query,
+      {bool signedIn = false}) async {
     final movie = kind == MediaKind.movie;
-    final rows = await trakt!.get('/${movie ? 'movies' : 'shows'}/$list',
-            query: {'limit': '15'}, cacheFor: const Duration(hours: 1))
+    final rows = await trakt!.get(path,
+            query: query,
+            signedIn: signedIn,
+            cacheFor: signedIn ? null : const Duration(hours: 1))
         as List? ?? const [];
     final items = [
       for (final r in rows.cast<Map<String, dynamic>>())
@@ -908,10 +994,62 @@ class TvdbRepository implements ContentRepository {
       const GroupInfo(id: 'x', name: 'Group');
 
   @override
-  Future<List<Person>> following() async => const [];
+  Future<List<Person>> following() async {
+    if (!_connected) return const [];
+    Future<List<Map<String, dynamic>>> users(String path) async =>
+        ((await trakt!.get(path, signedIn: true)) as List? ?? const [])
+            .map((r) => (r as Map<String, dynamic>)['user'] as Map<String, dynamic>)
+            .toList();
+    final (following, followers) =
+        await (users('/users/me/following'), users('/users/me/followers')).wait;
+    String id(Map<String, dynamic> u) =>
+        ((u['ids'] as Map?)?['slug'] ?? u['username']) as String;
+    final followsYou = {for (final u in followers) id(u)};
+    return [
+      for (final u in following)
+        Person(
+          id: id(u),
+          name: (u['name'] as String?)?.isNotEmpty == true
+              ? u['name'] as String
+              : u['username'] as String? ?? id(u),
+          following: true,
+          followsYou: followsYou.contains(id(u)),
+        ),
+    ];
+  }
 
+  Future<UserProfile>? _profile;
+
+  /// The connected user's Trakt stats (real minutes watched, follows,
+  /// comments); an empty profile when not connected.
   @override
-  Future<UserProfile> profile() async => const UserProfile(name: '');
+  Future<UserProfile> profile() {
+    if (!_connected) return Future.value(const UserProfile(name: ''));
+    if (_profile != null) return _profile!;
+    // Fresh for 10 minutes, then asked again.
+    Timer(const Duration(minutes: 10), () => _profile = null);
+    return _profile = () async {
+      final st = await trakt!.get('/users/me/stats', signedIn: true)
+          as Map<String, dynamic>? ?? const {};
+      Map<String, dynamic> part(String k) =>
+          st[k] as Map<String, dynamic>? ?? const {};
+      final net = part('network');
+      return UserProfile(
+        name: '',
+        following: net['following'] as int? ?? 0,
+        followers: net['followers'] as int? ?? 0,
+        comments: (part('episodes')['comments'] as int? ?? 0) +
+            (part('shows')['comments'] as int? ?? 0) +
+            (part('movies')['comments'] as int? ?? 0),
+        stats: [
+          StatCard(label: 'episodes', value: '${part('episodes')['watched'] ?? 0}'),
+          StatCard(label: 'episodeMinutes', value: '${part('episodes')['minutes'] ?? 0}'),
+          StatCard(label: 'movies', value: '${part('movies')['watched'] ?? 0}'),
+          StatCard(label: 'movieMinutes', value: '${part('movies')['minutes'] ?? 0}'),
+        ],
+      );
+    }();
+  }
 
   @override
   Future<List<StatRow>> statTable(String key) async => const [];

@@ -103,6 +103,7 @@ Future<void> main() async {
     anilist: anilist,
     appState: appState,
     trakt: traktApi,
+    traktConnected: () => trakt.connected,
   );
 
   // Two-way Trakt sync (docs/TRAKT_PLAN.md phase 7): only the user's own
