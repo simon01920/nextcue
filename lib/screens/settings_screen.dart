@@ -9,6 +9,7 @@ import '../services/api_cache.dart';
 import '../services/auth_service.dart';
 import '../services/trakt_api.dart';
 import '../services/trakt_auth.dart';
+import '../services/trakt_sync.dart';
 import '../state/app_state.dart';
 import '../theme/tokens.dart';
 import '../widgets/common.dart';
@@ -72,6 +73,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _sectionHeaderRow('Trakt'),
           if (trakt.connected) ...[
             _labelValue('Connected as', trakt.username ?? 'your Trakt account'),
+            ..._traktSyncRows(context.watch<TraktSync>()),
             _navRow('Disconnect Trakt',
                 sub: 'Your history on Trakt stays there.',
                 onTap: _disconnectTrakt),
@@ -135,6 +137,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  static const _categoryLabels = {
+    TraktCategory.history: ('Watch history', 'Episodes and movies you watched'),
+    TraktCategory.ratings: ('Ratings', 'Your star ratings (1-10 on Trakt)'),
+    TraktCategory.watchlist: ('Watchlist', 'Shows and movies to watch later'),
+    TraktCategory.dropped: ('Stopped shows', 'Shown as "dropped" on Trakt'),
+    TraktCategory.favorites: ('Favorites shelf', 'Your favorites on Trakt'),
+  };
+
+  List<Widget> _traktSyncRows(TraktSync sync) {
+    final last = sync.lastSync;
+    final status = sync.busy
+        ? 'Syncing…'
+        : last == null
+            ? 'Not synced yet'
+            : 'Last synced ${TimeOfDay.fromDateTime(last).format(context)}'
+                '${DateUtils.isSameDay(last, DateTime.now()) ? '' : ', ${last.day}. ${last.month}.'}';
+    return [
+      for (final c in TraktCategory.values)
+        _toggleRow(_categoryLabels[c]!.$1, _categoryLabels[c]!.$2,
+            sync.enabled(c), (v) => sync.setEnabled(c, v)),
+      for (final m in sync.limits.entries)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          child: Text('${_categoryLabels[m.key]!.$1}: ${m.value}',
+              style: AppTextStyles.subtitle.copyWith(color: AppColors.error)),
+        ),
+      if (sync.lastError != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          child: Text(sync.lastError!,
+              style: AppTextStyles.subtitle.copyWith(color: AppColors.error)),
+        ),
+      _navRow('Sync now',
+          sub: sync.pending > 0
+              ? '$status · ${sync.pending} waiting to send'
+              : status,
+          onTap: sync.busy ? () {} : () => sync.pull(force: true)),
+    ];
+  }
+
   Future<void> _disconnectTrakt() async {
     final ok = await showDialog<bool>(
       context: context,
@@ -154,7 +196,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     if (ok != true || !mounted) return;
     try {
+      final sync = context.read<TraktSync>();
       await context.read<TraktAuth>().disconnect();
+      await sync.reset(); // a new connection starts with a fresh merge
       if (mounted) _say('Trakt disconnected.');
     } on TraktException catch (e) {
       if (mounted) _say(e.message);

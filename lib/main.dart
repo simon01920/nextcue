@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show Timer, unawaited;
 import 'dart:ui' show PlatformDispatcher, PointerDeviceKind;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -19,6 +19,8 @@ import 'services/cloud_sync.dart';
 import 'services/demo_seed.dart';
 import 'services/trakt_api.dart';
 import 'services/trakt_auth.dart';
+import 'services/trakt_ids.dart';
+import 'services/trakt_sync.dart';
 import 'services/tvdb_api.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
@@ -95,21 +97,57 @@ Future<void> main() async {
     }
   }
 
+  final tvdb = TvdbApi(cache: apiCache);
   final repo = TvdbRepository(
-    tvdb: TvdbApi(cache: apiCache),
+    tvdb: tvdb,
     anilist: anilist,
     appState: appState,
     trakt: traktApi,
   );
 
+  // Two-way Trakt sync (docs/TRAKT_PLAN.md phase 7): only the user's own
+  // edits go out (appState.sink); Trakt's changes come back via pull().
+  final traktSync = TraktSync(
+    api: traktApi,
+    ids: TraktIds(traktApi, tvdb),
+    state: appState,
+    isConnected: () => trakt.connected,
+    episodeTvdbId: (episodeId) async {
+      final t = await repo.titleById(episodeId.split(':').first);
+      for (final s in t.seasons) {
+        for (final e in s.episodes) {
+          if (e.id == episodeId) return e.tvdbId;
+        }
+      }
+      return null;
+    },
+    movieImdbId: (id) async => (await repo.titleById(id)).imdbId,
+  );
+  if (trakt.isConfigured) appState.sink = traktSync;
+  var traktWasConnected = false;
+  trakt.addListener(() {
+    // Pull as soon as a connection appears (restored or just connected).
+    if (trakt.connected && !traktWasConnected) unawaited(traktSync.pull());
+    traktWasConnected = trakt.connected;
+  });
+  Timer.periodic(const Duration(minutes: 15), (_) => traktSync.pull());
+
   // Rebind account data whenever the signed-in account changes.
   String? traktUid = auth.account?.uid;
-  if (traktUid != null) unawaited(trakt.restore());
+  if (traktUid != null) {
+    traktSync.bind(traktUid, prefs);
+    unawaited(trakt.restore());
+  }
   auth.addListener(() {
     final a = auth.account;
     if (a?.uid != traktUid) {
       traktUid = a?.uid;
-      a == null ? trakt.signOut() : unawaited(trakt.restore());
+      if (a == null) {
+        trakt.signOut();
+      } else {
+        traktSync.bind(a.uid, prefs);
+        unawaited(trakt.restore());
+      }
     }
     if (a != null) {
       appState.bind(a.uid, seedDemo: auth.isSeededProfile).then((_) {
@@ -136,6 +174,7 @@ Future<void> main() async {
     apiCache: apiCache,
     trakt: trakt,
     traktApi: traktApi,
+    traktSync: traktSync,
   ));
 }
 
@@ -159,6 +198,7 @@ class NextCueApp extends StatefulWidget {
   final ApiCache apiCache;
   final TraktAuth trakt;
   final TraktApi traktApi;
+  final TraktSync traktSync;
   const NextCueApp({
     super.key,
     required this.auth,
@@ -168,6 +208,7 @@ class NextCueApp extends StatefulWidget {
     required this.apiCache,
     required this.trakt,
     required this.traktApi,
+    required this.traktSync,
   });
 
   @override
@@ -181,8 +222,15 @@ class _NextCueAppState extends State<NextCueApp> {
   // Flush pending writes when the app is backgrounded: mobile OSes may kill
   // a paused app without another callback.
   late final AppLifecycleListener _lifecycle = AppLifecycleListener(
-    onPause: () => widget.appState.syncNow(),
-    onHide: () => widget.appState.syncNow(),
+    onPause: () {
+      widget.appState.syncNow();
+      widget.traktSync.flush();
+    },
+    onHide: () {
+      widget.appState.syncNow();
+      widget.traktSync.flush();
+    },
+    onResume: () => widget.traktSync.pull(),
   );
 
   @override
@@ -207,6 +255,7 @@ class _NextCueAppState extends State<NextCueApp> {
         Provider<ApiCache>.value(value: widget.apiCache),
         ChangeNotifierProvider.value(value: widget.trakt),
         Provider<TraktApi>.value(value: widget.traktApi),
+        ChangeNotifierProvider.value(value: widget.traktSync),
       ],
       child: Builder(
         builder: (context) {
