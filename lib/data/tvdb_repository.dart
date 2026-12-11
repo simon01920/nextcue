@@ -542,17 +542,72 @@ class TvdbRepository implements ContentRepository {
               : (kind == MediaKind.movie ? 'MOVIE' : 'TV'));
       return anime.map(_fromAniList).toList();
     }
-    final rows = await tvdb.search(query,
-        type: kind == null
-            ? null
-            : (kind == MediaKind.movie ? 'movie' : 'series'));
-    return rows
-        .where((j) {
-          final id = (j['objectID'] ?? '') as String;
-          return id.startsWith('series') || id.startsWith('movie');
-        })
-        .map(_fromSearch)
-        .toList();
+    // Typed searches only: an untyped TVDB search spends its 25 slots on
+    // people and companies ("frieren" -> 18 people named Friesen, no show).
+    final types = kind == null
+        ? const ['series', 'movie']
+        : [kind == MediaKind.movie ? 'movie' : 'series'];
+    // AniList in parallel: TVDB's search misses or buries anime. (It never
+    // throws; a failure is an empty list.)
+    final animeF = anilist.searchAnime(query,
+        perPage: 10,
+        format:
+            kind == null ? null : (kind == MediaKind.movie ? 'MOVIE' : 'TV'));
+    final tvdbLists =
+        await Future.wait([for (final t in types) tvdb.search(query, type: t)]);
+    final anime = await animeF;
+    final rows = rankSearch([...tvdbLists.expand((l) => l)], query);
+    final titles = rows.map(_fromSearch).toList();
+    final scores = [for (final j in rows) matchScore(_searchNames(j), query)];
+    final known = {for (final t in titles) _norm(t.name)};
+    for (final m in anime) {
+      if (!known.add(_norm(m.name))) continue; // TVDB has it already
+      titles.add(_fromAniList(m));
+      scores.add(matchScore([m.name], query));
+    }
+    // Best match first; TVDB before AniList within a score.
+    final order = List.generate(titles.length, (i) => i)
+      ..sort((x, y) => scores[x] != scores[y] ? scores[y] - scores[x] : x - y);
+    return [for (final i in order) titles[i]];
+  }
+
+  static String _norm(Object? s) =>
+      '$s'.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+
+  static List<Object?> _searchNames(Map<String, dynamic> j) => [
+        (j['translations'] as Map?)?['eng'],
+        j['name'],
+        j['slug'],
+        ...(j['aliases'] as List? ?? const []),
+      ];
+
+  /// 3 exact, 2 prefix, 1 contains, 0 none: how well any of [names] matches
+  /// [query], ignoring case, spaces and punctuation.
+  static int matchScore(Iterable<Object?> names, String query) {
+    final q = _norm(query);
+    if (q.isEmpty) return 0;
+    final ns = names.where((n) => n != null).map(_norm);
+    if (ns.any((n) => n == q)) return 3;
+    if (ns.any((n) => n.startsWith(q))) return 2;
+    if (ns.any((n) => n.contains(q))) return 1;
+    return 0;
+  }
+
+  /// TVDB ranks loose spellings ("Frieden") above the title typed
+  /// ("Frieren: Beyond Journey's End" came 18th; anime suffer most), so
+  /// hits are re-sorted by [matchScore], keeping TVDB's order within a score.
+  /// Only shows and movies are kept.
+  static List<Map<String, dynamic>> rankSearch(
+      List<Map<String, dynamic>> rows, String query) {
+    final kept = rows.where((j) {
+      final id = (j['objectID'] ?? '') as String;
+      return id.isEmpty || id.startsWith('series') || id.startsWith('movie');
+    }).toList();
+    final scored = [
+      for (final (i, j) in kept.indexed) (matchScore(_searchNames(j), query), i, j)
+    ];
+    scored.sort((a, b) => a.$1 != b.$1 ? b.$1 - a.$1 : a.$2 - b.$2);
+    return [for (final s in scored) s.$3];
   }
 
   /// Artwork lists for the poster/banner picker. TVDB artwork types:

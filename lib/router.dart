@@ -23,7 +23,6 @@ import 'screens/title_detail_screen.dart';
 import 'screens/episode_detail_screen.dart';
 import 'screens/comments_screen.dart';
 import 'screens/collection_screen.dart';
-import 'screens/reset_password_screen.dart';
 import 'screens/verify_email_screen.dart';
 import 'models/models.dart';
 
@@ -44,9 +43,6 @@ GoRouter buildRouter(AuthController auth,
       if (onOnboarding) {
         return auth.loggedIn ? '/shows/watchlist' : '/login';
       }
-      final onReset = state.uri.path == '/reset-password';
-      if (auth.resetCode != null) return onReset ? null : '/reset-password';
-      if (onReset) return '/login';
       final onLogin = state.uri.path == '/login';
       if (!auth.loggedIn) return onLogin ? null : '/login';
       final onVerify = state.uri.path == '/verify-email';
@@ -126,10 +122,6 @@ GoRouter buildRouter(AuthController auth,
       GoRoute(
         path: '/stats',
         builder: (c, s) => const StatsScreen(),
-      ),
-      GoRoute(
-        path: '/reset-password',
-        builder: (c, s) => const ResetPasswordScreen(),
       ),
       GoRoute(
         path: '/verify-email',

@@ -18,12 +18,6 @@ class _CodeAuth extends LocalAuthService {
   }
 
   @override
-  Future<String> checkPasswordResetLink(String oobCode) async => 'jane@b.co';
-  String? newPassword;
-  @override
-  Future<void> confirmPasswordReset(String oobCode, String newPassword) async =>
-      this.newPassword = newPassword;
-  @override
   Future<bool> sendEmailVerification() async {
     sends++;
     return true;
@@ -109,20 +103,6 @@ void main() {
       expect(auth.notice, isNull);
       await auth.handleEmailLink(link('verifyEmail', 'bad'));
       expect(auth.notice, contains('expired'));
-    });
-
-    test('a reset link asks for a new password and enforces the rules', () async {
-      SharedPreferences.setMockInitialValues({});
-      final service = _CodeAuth();
-      final auth = AuthController(service);
-      await auth.handleEmailLink(link('resetPassword', 'r1'));
-      expect(auth.resetCode, 'r1');
-      expect(auth.resetEmail, 'jane@b.co');
-      expect(() => auth.completePasswordReset('jane1234'), throwsA(isA<AuthException>()));
-      await auth.completePasswordReset('Tape4Rewind');
-      expect(service.newPassword, 'Tape4Rewind');
-      expect(auth.resetCode, isNull);
-      expect(auth.notice, contains('Password changed'));
     });
   });
 

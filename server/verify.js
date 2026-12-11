@@ -91,7 +91,31 @@ function checkCode(uid, record, input, now) {
   return { ok: true };
 }
 
+// --- password reset links ---------------------------------------------------
+// The link carries a 256-bit random token (too long to guess, so no attempt
+// counter); only its hash is stored. Sends share the code limits above.
+
+const RESET_TTL_MS = 60 * 60 * 1000;
+
+const newResetToken = () => crypto.randomBytes(32).toString('base64url');
+
+/** The record for a freshly sent reset link (valid for an hour). */
+function newResetRecord(uid, token, previous, now) {
+  return { ...newRecord(uid, token, previous, now), expiresAt: now + RESET_TTL_MS };
+}
+
+/** null when [token] is the live link for [uid], else a message. */
+function resetProblem(uid, record, token, now) {
+  const dead = 'This link is no longer valid. Ask for a new one in the app.';
+  if (!record?.hash || typeof token !== 'string' || !token) return dead;
+  if (now > record.expiresAt) return 'This link has expired. Ask for a new one in the app.';
+  const a = Buffer.from(hashCode(uid, token));
+  const b = Buffer.from(record.hash);
+  return a.length === b.length && crypto.timingSafeEqual(a, b) ? null : dead;
+}
+
 module.exports = {
-  CODE_LENGTH, CODE_TTL_MS, RESEND_WAIT_MS, MAX_ATTEMPTS, MAX_SENDS_PER_DAY,
+  CODE_LENGTH, CODE_TTL_MS, RESEND_WAIT_MS, MAX_ATTEMPTS, MAX_SENDS_PER_DAY, RESET_TTL_MS,
   generateCode, formatCode, normalizeCode, hashCode, sendBlocked, newRecord, checkCode,
+  newResetToken, newResetRecord, resetProblem,
 };

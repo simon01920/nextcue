@@ -2,15 +2,24 @@
 
 `server/` runs on the VPS at `https://api.nextcue.cc` (DNS-only A record in
 Cloudflare → VPS, nginx + Let's Encrypt in front, Node on 127.0.0.1:8090).
+nginx also serves the website `https://nextcue.cc` from `server/web/`
+(the password-reset page) and proxies its `/auth/` calls to the same Node
+process.
 
 | Endpoint | What it does |
 |---|---|
 | `GET /tvdb/v4/<path>` | TheTVDB proxy. The server holds the key and the login token. Only the paths the app uses are allowed. |
 | `POST /auth/send-code` | Emails the signed-in user a 6-digit code (branded HTML email). |
 | `POST /auth/confirm-code` | `{code}` → marks the Firebase account's email verified. |
+| `POST /auth/reset-request` | `{email}` → emails a link to `nextcue.cc/reset#<uid>.<token>`. Same answer whether or not the account exists. |
+| `POST /auth/reset-check` | `{uid, token}` → the account's email while the link is valid. |
+| `POST /auth/reset-password` | `{uid, token, password}` → checks the app's password rules, sets the password, marks the email verified, signs out every device. |
 | `GET /health` | Status and cache stats. |
 
-Auth endpoints take the caller's Firebase ID token (`Authorization: Bearer`).
+The code endpoints take the caller's Firebase ID token (`Authorization:
+Bearer`). Reset links carry a 256-bit token in the URL fragment (never sent
+to a server log); only its hash is stored, it works once and expires in an
+hour. Reset emails share the code limits (once a minute, 10 a day).
 
 ## Cache (SQLite, `/var/lib/nextcue/nextcue.db`)
 
@@ -59,9 +68,9 @@ tar czf - --exclude=node_modules server | ssh faraon 'sudo tar xzf - -C /opt/nex
 
 First install: copy `server/deploy/nextcue-api.service` to
 `/etc/systemd/system/`, `api.env` to `/etc/nextcue/`, and
-`nginx-api.nextcue.cc` to `/etc/nginx/sites-available/api.nextcue.cc`
-(symlinked into `sites-enabled`). Then run
-`certbot --nginx -d api.nextcue.cc`.
+`nginx-api.nextcue.cc` and `nginx-nextcue.cc` to `/etc/nginx/sites-available/`
+(as `api.nextcue.cc` and `nextcue.cc`, symlinked into `sites-enabled`). Then
+run `certbot --nginx -d api.nextcue.cc -d nextcue.cc`.
 
 Logs: `journalctl -u nextcue-api -f`. Tests: `npm test` in `server/`.
 Local run: `TVDB_API_KEY=... DB_FILE=dev.db npm start`, then build the app

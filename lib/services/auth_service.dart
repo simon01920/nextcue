@@ -76,13 +76,6 @@ abstract class AuthService {
   Future<void> applyVerificationLink(String oobCode) async =>
       throw AuthException('Links need an online account.');
 
-  /// The email a password-reset link's `oobCode` is for (throws if invalid).
-  Future<String> checkPasswordResetLink(String oobCode) async =>
-      throw AuthException('Links need an online account.');
-
-  Future<void> confirmPasswordReset(String oobCode, String newPassword) async =>
-      throw AuthException('Links need an online account.');
-
   /// Confirms the address with the emailed code.
   Future<void> confirmVerificationCode(String code) async =>
       throw AuthException('Codes need an online account.');
@@ -503,15 +496,6 @@ class FirebaseAuthService extends AuthService {
   }
 
   @override
-  Future<String> checkPasswordResetLink(String oobCode) => _guard(
-      'Checking the link', () => _auth.verifyPasswordResetCode(oobCode));
-
-  @override
-  Future<void> confirmPasswordReset(String oobCode, String newPassword) =>
-      _guard('Changing the password',
-          () => _auth.confirmPasswordReset(code: oobCode, newPassword: newPassword));
-
-  @override
   Future<bool> sendEmailVerification() async {
     try {
       final (status, body) = await _api('/auth/send-code');
@@ -585,15 +569,27 @@ class FirebaseAuthService extends AuthService {
   @override
   Future<void> deleteAccount() => _guard('Deleting the account', () => _user.delete());
 
+  /// The NextCue API server emails a link to its reset page on nextcue.cc
+  /// (server/web/reset.html). It answers the same whether or not the
+  /// account exists.
   @override
   Future<void> sendPasswordReset(String email) async {
+    final http.Response res;
     try {
-      await _auth.sendPasswordResetEmail(email: email.trim());
-    } on fb.FirebaseAuthException catch (e) {
-      // Don't reveal whether an account exists for the address.
-      if (e.code == 'user-not-found') return;
-      throw AuthException(friendlyFirebaseError(e.code, 'Password reset'));
+      res = await http
+          .post(Uri.parse('${TvdbApi.server}/auth/reset-request'),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({'email': email.trim()}))
+          .timeout(const Duration(seconds: 20));
+    } catch (_) {
+      throw AuthException('No connection. Try again in a moment.');
     }
+    if (res.statusCode == 200) return;
+    String? message;
+    try {
+      message = (jsonDecode(res.body) as Map<String, dynamic>)['error'] as String?;
+    } catch (_) {}
+    throw AuthException(message ?? 'Could not send the email. Try again.');
   }
 }
 
@@ -687,11 +683,6 @@ class AuthController extends ChangeNotifier {
   /// A one-off message for the login/verify screens ("Email confirmed...").
   String? notice;
 
-  /// Set while a password-reset link is being completed (router shows the
-  /// new-password screen).
-  String? resetCode;
-  String? resetEmail;
-
   /// Handles the `?mode=...&oobCode=...` a Firebase email link opens the
   /// app with. Call once at startup, after [restore].
   Future<void> handleEmailLink(Uri uri) async {
@@ -704,30 +695,11 @@ class AuthController extends ChangeNotifier {
           if (_account != null) await refreshVerification();
           notice =
               _account == null ? 'Email confirmed. Log in to continue.' : null;
-        case 'resetPassword':
-          resetEmail = await service.checkPasswordResetLink(code);
-          resetCode = code;
       }
     } on AuthException catch (e) {
       // Reloading a used link is not an error once the address is confirmed.
       if (_account == null || needsVerification) notice = e.message;
     }
-    notifyListeners();
-  }
-
-  Future<void> completePasswordReset(String newPassword) async {
-    final problems = passwordProblems(newPassword, email: resetEmail ?? '');
-    if (problems.isNotEmpty) {
-      throw AuthException('Password needs: ${problems.join(', ').toLowerCase()}.');
-    }
-    await service.confirmPasswordReset(resetCode!, newPassword);
-    cancelPasswordReset(notice: 'Password changed. Log in with the new one.');
-  }
-
-  void cancelPasswordReset({String? notice}) {
-    resetCode = null;
-    resetEmail = null;
-    this.notice = notice;
     notifyListeners();
   }
 
