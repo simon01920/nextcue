@@ -15,6 +15,16 @@ abstract class ContentRepository {
   /// Replies to a comment (oldest first).
   Future<List<Comment>> replies(Comment parent) => Future.value(const []);
 
+  /// Posts a comment on a title or episode, or a reply to [parent], as the
+  /// connected Trakt user. Returns it as posted.
+  Future<Comment> postComment(String titleId, String text,
+          {String? episodeId, Comment? parent, bool spoiler = false}) =>
+      Future.error(UnsupportedError('Comments need a Trakt connection.'));
+
+  /// Likes or un-likes a comment as the connected Trakt user.
+  Future<void> likeComment(Comment comment, {required bool like}) =>
+      Future.value();
+
   /// The community rating (0-10) and vote count, when known.
   Future<(double, int)?> communityRating(String titleId) => Future.value(null);
 

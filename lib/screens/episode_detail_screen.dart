@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 
 import '../data/repository.dart';
 import '../models/models.dart';
+import 'comments_screen.dart' show showCommentComposer;
+import '../services/trakt_auth.dart';
 import '../state/app_state.dart';
 import '../theme/tokens.dart';
 import '../widgets/common.dart';
@@ -698,24 +700,53 @@ class _LockedDiscussion extends StatelessWidget {
   }
 }
 
-class _DiscussionThread extends StatelessWidget {
+class _DiscussionThread extends StatefulWidget {
   final String titleId;
   final String episodeId;
   const _DiscussionThread({required this.titleId, required this.episodeId});
+  @override
+  State<_DiscussionThread> createState() => _DiscussionThreadState();
+}
+
+class _DiscussionThreadState extends State<_DiscussionThread> {
+  late final Future<List<Comment>> _future = context
+      .read<ContentRepository>()
+      .comments(widget.titleId, episodeId: widget.episodeId);
+
+  /// Posted here; shown first (the fetched thread is cached for a while).
+  final List<Comment> _posted = [];
+
+  Future<void> _write() async {
+    final c = await showCommentComposer(context,
+        titleId: widget.titleId, episodeId: widget.episodeId);
+    if (c != null && mounted) setState(() => _posted.insert(0, c));
+  }
 
   @override
   Widget build(BuildContext context) {
-    final repo = context.read<ContentRepository>();
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Discussion',
-              style: AppTextStyles.sectionHeader.copyWith(fontSize: 18)),
+          Row(
+            children: [
+              Expanded(
+                child: Text('Discussion',
+                    style: AppTextStyles.sectionHeader.copyWith(fontSize: 18)),
+              ),
+              if (context.watch<TraktAuth>().isConfigured)
+                TextButton.icon(
+                  onPressed: _write,
+                  icon: const Icon(Icons.edit, size: 16),
+                  label: const Text('Write'),
+                ),
+            ],
+          ),
           const SizedBox(height: AppSpacing.md),
+          for (final c in _posted) _CommentTile(comment: c),
           FutureBuilder<List<Comment>>(
-            future: repo.comments(titleId, episodeId: episodeId),
+            future: _future,
             builder: (context, snap) {
               if (snap.hasError) {
                 return Text("Comments couldn't load. Try again later.",
@@ -735,7 +766,7 @@ class _DiscussionThread extends StatelessWidget {
                 );
               }
               final comments = snap.data!;
-              if (comments.isEmpty) {
+              if (comments.isEmpty && _posted.isEmpty) {
                 return Text('No comments on this episode yet.',
                     style: AppTextStyles.subtitle);
               }

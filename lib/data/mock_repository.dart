@@ -214,6 +214,14 @@ class MockRepository implements ContentRepository {
   Future<List<Comment>> replies(Comment parent) async => const [];
 
   @override
+  Future<Comment> postComment(String titleId, String text,
+          {String? episodeId, Comment? parent, bool spoiler = false}) async =>
+      Comment(user: 'You', date: 'now', body: text, spoiler: spoiler);
+
+  @override
+  Future<void> likeComment(Comment comment, {required bool like}) async {}
+
+  @override
   Future<(double, int)?> communityRating(String titleId) async => null;
 
   @override

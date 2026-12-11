@@ -799,6 +799,64 @@ class TvdbRepository implements ContentRepository {
         query: {'limit': '100'}, cacheFor: _commentsFresh));
   }
 
+  /// What a new Trakt comment is attached to (`{show|episode|movie: {ids}}`).
+  Future<Map<String, Object>?> _commentTarget(
+      String titleId, String? episodeId) async {
+    final m = RegExp(r'^(series|movie)-(\d+)$').firstMatch(titleId);
+    if (m == null) return null;
+    final tvdbId = int.parse(m.group(2)!);
+    if (m.group(1) == 'movie') {
+      final imdb = (await titleById(titleId)).imdbId;
+      return {
+        'movie': {'ids': TraktIds.movieIds(tvdbId: tvdbId, imdbId: imdb)}
+      };
+    }
+    if (episodeId == null) {
+      return {
+        'show': {'ids': TraktIds.showIds(tvdbId)}
+      };
+    }
+    final title = await titleById(titleId);
+    for (final s in title.seasons) {
+      for (final e in s.episodes) {
+        final ids = e.id == episodeId ? TraktIds.episodeIds(e.tvdbId) : null;
+        if (ids != null) return {'episode': {'ids': ids}};
+      }
+    }
+    return null;
+  }
+
+  @override
+  Future<Comment> postComment(String titleId, String text,
+      {String? episodeId, Comment? parent, bool spoiler = false}) async {
+    final api = trakt;
+    if (_traktIds == null || api == null) {
+      throw TraktException(0, 'Trakt is not set up.');
+    }
+    final Object? posted;
+    if (parent != null) {
+      posted = await api.post('/comments/${parent.id}/replies',
+          {'comment': text, 'spoiler': spoiler});
+    } else {
+      final target = await _commentTarget(titleId, episodeId);
+      if (target == null) {
+        throw TraktException(404, "Trakt doesn't know this title yet.");
+      }
+      posted = await api
+          .post('/comments', {...target, 'comment': text, 'spoiler': spoiler});
+    }
+    return commentFromTrakt(posted as Map<String, dynamic>);
+  }
+
+  @override
+  Future<void> likeComment(Comment comment, {required bool like}) async {
+    final api = trakt;
+    if (_traktIds == null || api == null || comment.id == null) return;
+    like
+        ? await api.post('/comments/${comment.id}/like', const {})
+        : await api.delete('/comments/${comment.id}/like');
+  }
+
   @override
   Future<(double, int)?> communityRating(String titleId) async {
     final path = await _traktPath(titleId);
