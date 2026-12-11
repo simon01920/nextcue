@@ -168,6 +168,7 @@ class _EpisodeBodyState extends State<_EpisodeBody> {
           const SizedBox(height: AppSpacing.lg),
           _DiscussionSection(
             titleId: title.id,
+            episodeId: ep.id,
             watched: watched,
             open: _discussionOpen,
             onPullHintTap: _openDiscussion,
@@ -607,12 +608,14 @@ class _EpisodeInfo extends StatelessWidget {
 /// Open: the comment thread.
 class _DiscussionSection extends StatelessWidget {
   final String titleId;
+  final String episodeId;
   final bool watched;
   final bool open;
   final VoidCallback onPullHintTap;
   final VoidCallback onUnlockTap;
   const _DiscussionSection({
     required this.titleId,
+    required this.episodeId,
     required this.watched,
     required this.open,
     required this.onPullHintTap,
@@ -626,7 +629,7 @@ class _DiscussionSection extends StatelessWidget {
       curve: AppMotion.glide,
       alignment: Alignment.topCenter,
       child: open
-          ? _DiscussionThread(titleId: titleId)
+          ? _DiscussionThread(titleId: titleId, episodeId: episodeId)
           : watched
               ? _PullHint(onTap: onPullHintTap)
               : _LockedDiscussion(onUnlockTap: onUnlockTap),
@@ -697,7 +700,8 @@ class _LockedDiscussion extends StatelessWidget {
 
 class _DiscussionThread extends StatelessWidget {
   final String titleId;
-  const _DiscussionThread({required this.titleId});
+  final String episodeId;
+  const _DiscussionThread({required this.titleId, required this.episodeId});
 
   @override
   Widget build(BuildContext context) {
@@ -711,8 +715,12 @@ class _DiscussionThread extends StatelessWidget {
               style: AppTextStyles.sectionHeader.copyWith(fontSize: 18)),
           const SizedBox(height: AppSpacing.md),
           FutureBuilder<List<Comment>>(
-            future: repo.comments(titleId),
+            future: repo.comments(titleId, episodeId: episodeId),
             builder: (context, snap) {
+              if (snap.hasError) {
+                return Text("Comments couldn't load. Try again later.",
+                    style: AppTextStyles.subtitle);
+              }
               if (!snap.hasData) {
                 return const Padding(
                   padding: EdgeInsets.all(AppSpacing.lg),
@@ -728,7 +736,7 @@ class _DiscussionThread extends StatelessWidget {
               }
               final comments = snap.data!;
               if (comments.isEmpty) {
-                return Text('No comments yet — be the first.',
+                return Text('No comments on this episode yet.',
                     style: AppTextStyles.subtitle);
               }
               return Column(

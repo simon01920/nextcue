@@ -213,6 +213,9 @@ class _DiscoverBody extends StatelessWidget {
       children: [
         _DecideCard(repo: repo),
         _Rail(title: 'Top shows for you', future: repo.topForYou()),
+        _OptionalRail(
+            title: 'Most anticipated shows',
+            future: repo.anticipated(MediaKind.show)),
         Padding(
           padding: const EdgeInsets.all(AppSpacing.md),
           child: BrandButton(
@@ -306,6 +309,20 @@ class _DecideCard extends StatelessWidget {
       },
     );
   }
+}
+
+/// A rail that only appears once its titles load (Trakt-only lists).
+class _OptionalRail extends StatelessWidget {
+  final String title;
+  final Future<List<MediaTitle>> future;
+  const _OptionalRail({required this.title, required this.future});
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<MediaTitle>>(
+        future: future,
+        builder: (context, snap) => snap.data?.isNotEmpty ?? false
+            ? _Rail(title: title, future: Future.value(snap.data!))
+            : const SizedBox.shrink(),
+      );
 }
 
 class _Rail extends StatelessWidget {

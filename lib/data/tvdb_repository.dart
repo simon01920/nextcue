@@ -1,5 +1,7 @@
 import '../models/models.dart';
 import '../services/anilist_api.dart';
+import '../services/trakt_api.dart';
+import '../services/trakt_ids.dart';
 import '../services/tvdb_api.dart';
 import '../state/app_state.dart';
 import 'repository.dart';
@@ -16,10 +18,17 @@ class TvdbRepository implements ContentRepository {
   final AniListApi anilist;
   final AppState appState;
 
+  /// Trakt community data (comments, ratings, trending); null or
+  /// unconfigured = the app as before (docs/TRAKT_PLAN.md).
+  final TraktApi? trakt;
+  late final TraktIds? _traktIds =
+      trakt != null && trakt!.isConfigured ? TraktIds(trakt!, tvdb) : null;
+
   TvdbRepository({
     required this.tvdb,
     required this.anilist,
     required this.appState,
+    this.trakt,
   });
 
   final Map<String, MediaTitle> _cache = {};
@@ -96,12 +105,13 @@ class TvdbRepository implements ContentRepository {
     );
   }
 
-  MediaTitle _fromFilter(Map<String, dynamic> j, MediaKind kind) {
+  MediaTitle _fromFilter(Map<String, dynamic> j, MediaKind kind,
+      {String? name}) {
     final id = '${kind == MediaKind.movie ? 'movie' : 'series'}-${j['id']}';
     return MediaTitle(
       id: id,
       kind: kind,
-      name: j['name'] as String? ?? 'Unknown',
+      name: name ?? j['name'] as String? ?? 'Unknown',
       poster: TvdbApi.absoluteImage(j['image'] as String?),
       yearLine: (j['firstAired'] as String? ?? '').split('-').first,
       metaLine: (j['status'] as Map<String, dynamic>?)?['name'] as String? ?? '',
@@ -510,6 +520,14 @@ class TvdbRepository implements ContentRepository {
       _memoList('trending:${kind.name}', () => _trending(kind));
 
   Future<List<MediaTitle>> _trending(MediaKind kind) async {
+    if (_traktIds != null) {
+      try {
+        final list = await _traktList(kind, 'trending');
+        if (list.isNotEmpty) return list;
+      } catch (_) {
+        // Trakt down or rate-limited: fall back to TVDB's score list.
+      }
+    }
     if (!tvdb.isConfigured) {
       final anime = await anilist.trendingAnime(
           perPage: 15, format: kind == MediaKind.movie ? 'MOVIE' : 'TV');
@@ -699,16 +717,130 @@ class TvdbRepository implements ContentRepository {
   }
 
   // ---- Social/profile: account-local, no backend yet ----------------------
-  @override
-  Future<List<Comment>> comments(String titleId) async => const [
-        Comment(
-            user: 'NextCue',
-            date: 'today',
-            body:
-                'Comments live here once the community backend is connected.',
-            likes: 0,
-            replies: 0),
+  // ---- Trakt community (docs/TRAKT_PLAN.md phase 4) ------------------------
+
+  static const Duration _commentsFresh = Duration(minutes: 10);
+
+  /// Trakt's path for a NextCue title: `shows/<traktId>` or
+  /// `movies/<traktId>`; null for AniList titles or when Trakt doesn't
+  /// know it.
+  Future<String?> _traktPath(String titleId) async {
+    final ids = _traktIds;
+    final m = RegExp(r'^(series|movie)-(\d+)$').firstMatch(titleId);
+    if (ids == null || m == null) return null;
+    final tvdbId = int.parse(m.group(2)!);
+    if (m.group(1) == 'series') {
+      final id = await ids.traktShowId(tvdbId);
+      return id == null ? null : 'shows/$id';
+    }
+    final imdb = (await titleById(titleId)).imdbId;
+    final id = await ids.traktMovieId(tvdbId: tvdbId, imdbId: imdb);
+    return id == null ? null : 'movies/$id';
+  }
+
+  /// A Trakt comment object as a [Comment]. Inline `[spoiler]` tags mark
+  /// the whole comment as a spoiler (the card hides it until tapped).
+  static Comment commentFromTrakt(Map<String, dynamic> j, {DateTime? now}) {
+    final user = j['user'] as Map<String, dynamic>? ?? const {};
+    final raw = j['comment'] as String? ?? '';
+    final tagged = raw.contains('[spoiler]');
+    final created = DateTime.tryParse(j['created_at'] as String? ?? '');
+    return Comment(
+      id: j['id'] as int?,
+      user: (user['username'] ?? user['name'] ?? 'Trakt user') as String,
+      date: created == null ? '' : agoLabel(created, now: now),
+      createdAt: created,
+      body: raw.replaceAll(RegExp(r'\[/?spoiler\]'), ''),
+      spoiler: (j['spoiler'] as bool? ?? false) || tagged,
+      review: j['review'] as bool? ?? false,
+      likes: j['likes'] as int? ?? 0,
+      replies: j['replies'] as int? ?? 0,
+      userRating: (j['user_stats'] as Map<String, dynamic>?)?['rating'] as int?,
+    );
+  }
+
+  /// "now", "5m", "3h", "2d", then the date.
+  static String agoLabel(DateTime t, {DateTime? now}) {
+    final d = (now ?? DateTime.now()).difference(t);
+    if (d.inMinutes < 1) return 'now';
+    if (d.inHours < 1) return '${d.inMinutes}m';
+    if (d.inDays < 1) return '${d.inHours}h';
+    if (d.inDays < 30) return '${d.inDays}d';
+    return '${t.day}. ${t.month}. ${t.year}';
+  }
+
+  List<Comment> _comments(Object? rows) => [
+        for (final j in (rows as List? ?? const []).cast<Map<String, dynamic>>())
+          commentFromTrakt(j),
       ];
+
+  @override
+  Future<List<Comment>> comments(String titleId,
+      {String? episodeId, bool newest = false}) async {
+    final path = await _traktPath(titleId);
+    if (path == null) return const [];
+    var where = path;
+    if (episodeId != null) {
+      // Episode ids are `series-<tvdb>:<season>:<number>`.
+      final p = episodeId.split(':');
+      if (p.length != 3) return const [];
+      where = '$path/seasons/${p[1]}/episodes/${p[2]}';
+    }
+    return _comments(await trakt!.get(
+        '/$where/comments/${newest ? 'newest' : 'likes'}',
+        query: {'limit': '50'},
+        cacheFor: _commentsFresh));
+  }
+
+  @override
+  Future<List<Comment>> replies(Comment parent) async {
+    if (_traktIds == null || parent.id == null) return const [];
+    return _comments(await trakt!.get('/comments/${parent.id}/replies',
+        query: {'limit': '100'}, cacheFor: _commentsFresh));
+  }
+
+  @override
+  Future<(double, int)?> communityRating(String titleId) async {
+    final path = await _traktPath(titleId);
+    if (path == null) return null;
+    final r = await trakt!.get('/$path/ratings',
+        cacheFor: const Duration(hours: 6)) as Map<String, dynamic>?;
+    final rating = (r?['rating'] as num?)?.toDouble();
+    final votes = r?['votes'] as int? ?? 0;
+    return rating == null || votes == 0 ? null : (rating, votes);
+  }
+
+  @override
+  Future<List<MediaTitle>> anticipated(MediaKind kind) => _traktIds == null
+      ? Future.value(const [])
+      : _memoList('anticipated:${kind.name}',
+          () => _traktList(kind, 'anticipated'));
+
+  /// A Trakt list (`trending`, `anticipated`, `popular`) as rail tiles:
+  /// Trakt names the titles, TVDB supplies the posters.
+  Future<List<MediaTitle>> _traktList(MediaKind kind, String list) async {
+    final movie = kind == MediaKind.movie;
+    final rows = await trakt!.get('/${movie ? 'movies' : 'shows'}/$list',
+            query: {'limit': '15'}, cacheFor: const Duration(hours: 1))
+        as List? ?? const [];
+    final items = [
+      for (final r in rows.cast<Map<String, dynamic>>())
+        // trending/anticipated wrap the item; popular doesn't.
+        (r[movie ? 'movie' : 'show'] as Map<String, dynamic>?) ?? r,
+    ];
+    final titles = await Future.wait(items.map((item) async {
+      final id = await _traktIds!.nextcueId(item, movie: movie);
+      if (id == null) return null;
+      final num = int.parse(id.split('-').last);
+      try {
+        return _fromFilter(await tvdb.baseRecord(num, movie: movie), kind,
+            name: item['title'] as String?);
+      } catch (_) {
+        return null; // one missing record shouldn't empty the rail
+      }
+    }));
+    return titles.whereType<MediaTitle>().toList();
+  }
 
   @override
   Future<List<GroupInfo>> groups() async => const [];

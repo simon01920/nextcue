@@ -146,7 +146,9 @@ class _Banner extends StatelessWidget {
                           style: AppTextStyles.rowTitleList
                               .copyWith(color: AppColors.accent)),
                     ],
-                  ),
+                  )
+                else
+                  _CommunityRating(titleId: title.id),
               ],
             ),
           ),
@@ -612,6 +614,57 @@ class _AlsoWatchedRail extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// Trakt's community rating ("8.9 ★ · 12.3k votes"); nothing until it
+/// loads, or when Trakt has none.
+class _CommunityRating extends StatefulWidget {
+  final String titleId;
+  const _CommunityRating({required this.titleId});
+  @override
+  State<_CommunityRating> createState() => _CommunityRatingState();
+}
+
+class _CommunityRatingState extends State<_CommunityRating> {
+  late final Future<(double, int)?> _future = context
+      .read<ContentRepository>()
+      .communityRating(widget.titleId)
+      .catchError((Object _) => null);
+
+  static String _count(int n) => n >= 1000
+      ? '${(n / 1000).toStringAsFixed(n >= 10000 ? 0 : 1)}k'
+      : '$n';
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<(double, int)?>(
+      future: _future,
+      builder: (context, snap) {
+        final r = snap.data;
+        if (r == null) return const SizedBox.shrink();
+        final (rating, votes) = r;
+        return Semantics(
+          label: 'Trakt rating ${rating.toStringAsFixed(1)} out of 10 '
+              'from $votes votes',
+          excludeSemantics: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(rating.toStringAsFixed(1),
+                    style: AppTextStyles.rowTitleList
+                        .copyWith(color: AppColors.accent)),
+                const SizedBox(width: 2),
+                const Icon(Icons.star, size: 16, color: AppColors.accent),
+              ]),
+              Text('Trakt · ${_count(votes)}',
+                  style: AppTextStyles.microCaps),
+            ],
+          ),
+        );
+      },
     );
   }
 }

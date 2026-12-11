@@ -184,6 +184,20 @@ class Comment {
   final String body;
   final int likes;
   final int replies;
+
+  /// Trakt comment id (replies, likes); null for local/mock comments.
+  final int? id;
+
+  /// Marked as a spoiler on Trakt: shown hidden until tapped.
+  final bool spoiler;
+
+  /// 200+ words: Trakt files it as a review.
+  final bool review;
+
+  /// The commenter's own rating of the title (1-10), when they gave one.
+  final int? userRating;
+  final DateTime? createdAt;
+
   const Comment({
     required this.user,
     this.avatar,
@@ -191,6 +205,11 @@ class Comment {
     required this.body,
     this.likes = 0,
     this.replies = 0,
+    this.id,
+    this.spoiler = false,
+    this.review = false,
+    this.userRating,
+    this.createdAt,
   });
 }
 

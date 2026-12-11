@@ -7,7 +7,20 @@ abstract class ContentRepository {
   Future<List<UpcomingItem>> showUpcoming();
   Future<List<MediaTitle>> movieWatchlist();
   Future<MediaTitle> titleById(String id);
-  Future<List<Comment>> comments(String titleId);
+  /// Comments on a title, or on one of its episodes ([episodeId]):
+  /// most liked first, or [newest] first.
+  Future<List<Comment>> comments(String titleId,
+      {String? episodeId, bool newest = false});
+
+  /// Replies to a comment (oldest first).
+  Future<List<Comment>> replies(Comment parent) => Future.value(const []);
+
+  /// The community rating (0-10) and vote count, when known.
+  Future<(double, int)?> communityRating(String titleId) => Future.value(null);
+
+  /// Titles people are waiting for (not yet out), when known.
+  Future<List<MediaTitle>> anticipated(MediaKind kind) =>
+      Future.value(const []);
   Future<List<MediaTitle>> trending(MediaKind kind);
   Future<List<MediaTitle>> topForYou();
   Future<List<GroupInfo>> groups();

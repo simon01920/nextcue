@@ -99,6 +99,7 @@ Future<void> main() async {
     tvdb: TvdbApi(cache: apiCache),
     anilist: anilist,
     appState: appState,
+    trakt: traktApi,
   );
 
   // Rebind account data whenever the signed-in account changes.

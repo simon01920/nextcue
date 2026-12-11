@@ -101,6 +101,13 @@ class TvdbApi {
     return Duration(seconds: secs.clamp(1, 10));
   }
 
+  /// /series/{id} or /movies/{id}: the base record (name, poster, year),
+  /// the same shape as a /filter row. Enough for a rail tile.
+  Future<Map<String, dynamic>> baseRecord(int id, {required bool movie}) async {
+    final body = await _get('/${movie ? 'movies' : 'series'}/$id');
+    return (body['data'] as Map<String, dynamic>?) ?? const {};
+  }
+
   /// /search/remoteid/{id}: TVDB series/movies known by an outside id
   /// (an IMDb `tt…`). Rows look like `{series: {...}}` or `{movie: {...}}`.
   Future<List<Map<String, dynamic>>> searchRemoteId(String remoteId) async {
