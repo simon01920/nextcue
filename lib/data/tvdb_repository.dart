@@ -343,6 +343,53 @@ class TvdbRepository implements ContentRepository {
     );
   }
 
+  /// The TVDB season and offset an AniList show maps to, or null when it
+  /// can't be placed (movies, specials, absolute numbering, no match).
+  Future<(int, int, int)?> _aniMapping(MediaKind kind, int num) async {
+    if (kind != MediaKind.show || !tvdb.isConfigured) return null;
+    try {
+      final m = await tvdb.mapAniList(num);
+      if (m == null || m.$2 == null || m.$2! < 1) return null;
+      return (m.$1, m.$2!, m.$3);
+    } catch (_) {
+      return null; // offline: show the AniList version
+    }
+  }
+
+  /// An AniList title opens as its TVDB show when the mapping is safe
+  /// (Trakt and the rest of the app speak TVDB); otherwise as AniList.
+  Future<MediaTitle> _loadMappedAniList(MediaKind kind, int num) async {
+    final m = await _aniMapping(kind, num);
+    if (m != null) {
+      try {
+        return await titleById('series-${m.$1}');
+      } catch (_) {}
+    }
+    return _loadAniListTitle(kind, num);
+  }
+
+  /// Moves everything tracked under AniList show ids to their TVDB ids
+  /// (phase 9). Runs at every start: cheap when there is nothing to move,
+  /// and titles tracked from AniList rails since then are picked up.
+  /// Unmappable titles stay as they are.
+  Future<void> moveAniListTitles() async {
+    final s = appState;
+    final ids = <String>{
+      ...s.trackedIds,
+      ...s.favoriteIds,
+      ...s.ratings.keys,
+      for (final e in s.watchedIds) e.split(':').first,
+    }.where((i) => i.startsWith('series-al-'));
+    final moves = <String, (String, int, int)>{};
+    for (final id in ids) {
+      final num = int.tryParse(id.substring('series-al-'.length));
+      if (num == null) continue;
+      final m = await _aniMapping(MediaKind.show, num);
+      if (m != null) moves[id] = ('series-${m.$1}', m.$2, m.$3);
+    }
+    s.renameTitles(moves);
+  }
+
   /// Detail-level load: synthesizes a single-season episode list from the
   /// AniList episode count / airing schedule so tracking, swiping and
   /// Upcoming all work without TVDB.
@@ -431,7 +478,7 @@ class TvdbRepository implements ContentRepository {
       final ani = parseAniListId(id);
       final parsed = parseId(id);
       if (ani != null) {
-        f = _loadAniListTitle(ani.$1, ani.$2);
+        f = _loadMappedAniList(ani.$1, ani.$2);
       } else if (parsed == null) {
         return Future.error(TvdbException('bad id: $id'));
       } else {

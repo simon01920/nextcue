@@ -18,6 +18,7 @@ process.
 | `POST /trakt/device/start`, `POST /trakt/device/poll` | Device-code sign-in (desktop); poll returns the same as connect, or `{state}` (`pending`, `slow_down`, `denied`, `expired`, `used`, `invalid`). |
 | `GET /trakt/token` | A current access token for the signed-in user, refreshed first when under 24 h remain (one refresh at a time per user: Trakt refresh tokens are single-use). 404 when not connected. |
 | `POST /trakt/disconnect` | Revokes at Trakt and deletes the stored tokens. |
+| `GET /map/anilist/<id>` | AniList id → `{tvdbId, season, episodeOffset}` from the public [Fribb anime-lists](https://github.com/Fribb/anime-lists) dataset, refreshed weekly by the hourly upkeep. Public (read-only public data). |
 | `GET /health` | Status and cache stats. |
 
 The code endpoints take the caller's Firebase ID token (`Authorization:

@@ -14,6 +14,7 @@
 //   POST /trakt/device/poll    {deviceCode} -> connected or {state}
 //   GET  /trakt/token          a current Trakt access token for this user
 //   POST /trakt/disconnect     revoke + forget (docs/TRAKT_PLAN.md section 7)
+//   GET  /map/anilist/<id>     AniList id -> {tvdbId, season, episodeOffset}
 //   GET  /health               status + cache stats
 //
 // The code and /trakt/ endpoints take the caller's Firebase ID token as `Authorization:
@@ -32,6 +33,7 @@ const { tvdbClient, ALLOWED } = require('./tvdb');
 const v = require('./verify');
 const { verificationEmail, resetEmail } = require('./email');
 const { traktBroker, TraktError, parseKey } = require('./trakt');
+const { animeMap } = require('./anime');
 const { passwordProblems } = require('./web/password-rules');
 
 /** A secret by name: systemd credential file, else env var (dev). */
@@ -56,6 +58,7 @@ if (!tvdbKey) {
 }
 const tvdb = tvdbClient(tvdbKey);
 const store = openStore(DB_FILE);
+const anime = animeMap(store.db);
 
 // Firebase: verifying ID tokens needs only the project id; marking an
 // email verified needs the project's service account.
@@ -317,8 +320,18 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/auth/reset-check') return await resetCheck(req, res);
     if (req.method === 'POST' && url.pathname === '/auth/reset-password') return await resetPassword(req, res);
     if (url.pathname.startsWith('/trakt/')) return await traktRoute(req, res, url);
+    const map = /^\/map\/anilist\/(\d{1,9})$/.exec(url.pathname);
+    if (req.method === 'GET' && map) {
+      // Public: read-only public data; on-device accounts track anime too.
+      const m = anime.lookup(Number(map[1]));
+      return m
+        ? send(res, 200, m, { 'Cache-Control': 'public, max-age=86400' })
+        : send(res, 404, { error: 'No TVDB match.' });
+    }
     if (req.method === 'GET' && url.pathname === '/health') {
-      return send(res, 200, { ok: true, codes: codesReady, trakt: Boolean(trakt), ...store.stats() });
+      return send(res, 200, {
+        ok: true, codes: codesReady, trakt: Boolean(trakt), anime: anime.size(), ...store.stats(),
+      });
     }
     send(res, 404, { error: 'Not found.' });
   } catch (e) {
@@ -334,6 +347,12 @@ async function upkeep() {
     const r = await checkImages(store, async (u) =>
       (await fetch(u, { method: 'HEAD', signal: AbortSignal.timeout(10_000) })).status);
     const purged = store.purge(Date.now());
+    try {
+      const n = await anime.refresh();
+      if (n) console.log('anime map refreshed', n);
+    } catch (e) {
+      console.error('anime map refresh failed', e.message);
+    }
     if (r.checked || purged) console.log('upkeep', { ...r, purged });
   } catch (e) {
     console.error('upkeep failed', e);

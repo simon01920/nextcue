@@ -602,6 +602,85 @@ class AppState extends ChangeNotifier {
             : _favChars[episodeId] = name;
       });
 
+  // Moving titles to new ids (AniList -> TVDB, docs/TRAKT_PLAN.md phase 9) --
+
+  /// The key [key] becomes when title [from] moves to [to], whose episodes
+  /// sit in TVDB season [season] shifted by [offset] (AniList episodes are
+  /// `<id>:1:<n>`). Null when [key] doesn't belong to [from].
+  static String? movedKey(String key, String from, String to, int season, int offset) {
+    if (key == from) return to;
+    if (key.startsWith('$from#')) return '$to${key.substring(from.length)}';
+    if (!key.startsWith('$from:')) return null;
+    final n = int.tryParse(key.split(':').last);
+    return n == null ? null : '$to:$season:${n + offset}';
+  }
+
+  /// Moves everything stored under the titles in [moves] (old id ->
+  /// (new id, season, offset)): watched episodes and their times, statuses,
+  /// ratings, favourites, reactions and answers, devices, characters and
+  /// artwork. Data already stored under the new id wins. The moved data is
+  /// the user's own, so a connected Trakt gets it like any edit.
+  void renameTitles(Map<String, (String, int, int)> moves) {
+    if (moves.isEmpty) return;
+    String? to(String key) {
+      for (final m in moves.entries) {
+        final r = movedKey(key, m.key, m.value.$1, m.value.$2, m.value.$3);
+        if (r != null) return r;
+      }
+      return null;
+    }
+
+    void moveMap<V>(Map<String, V> map) {
+      for (final k in map.keys.toList()) {
+        final n = to(k);
+        if (n == null) continue;
+        final v = map.remove(k) as V;
+        map.putIfAbsent(n, () => v);
+      }
+    }
+
+    final newEpisodes = <String>[];
+    _mutate(persistedKeys.where((k) => k != 'themeMode').toList(), () {
+      for (final k in _watchedEpisodes.toList()) {
+        final n = to(k);
+        if (n == null) continue;
+        _watchedEpisodes.remove(k);
+        if (_watchedEpisodes.add(n)) newEpisodes.add(n);
+      }
+      for (final k in _favorites.toList()) {
+        final n = to(k);
+        if (n == null) continue;
+        _favorites
+          ..remove(k)
+          ..add(n);
+      }
+      moveMap(_watchedAt);
+      moveMap(_lastWatchedAt);
+      moveMap(_statuses);
+      moveMap(_episodeRatings);
+      moveMap(_reactions);
+      moveMap(_devices);
+      moveMap(_favChars);
+      moveMap(_posterOverride);
+      moveMap(_bannerOverride);
+      _watchedPerTitle.clear();
+      for (final id in _watchedEpisodes) {
+        _bumpTitleCount(id, 1);
+      }
+    });
+    final s = _userSink;
+    if (s == null) return;
+    for (final e in newEpisodes) {
+      s.watched(e, true, watchedAt(e));
+    }
+    for (final m in moves.values) {
+      final st = _statuses[m.$1];
+      if (st != null) s.status(m.$1, null, st);
+      final r = _episodeRatings[m.$1];
+      if (r != null) s.rated(m.$1, r);
+    }
+  }
+
   // Track statuses ---------------------------------------------------------
   TrackStatus? statusOf(String titleId) => _statuses[titleId];
   void setStatus(String titleId, TrackStatus? status) {

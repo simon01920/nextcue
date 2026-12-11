@@ -125,6 +125,8 @@ Future<void> main() async {
     movieImdbId: (id) async => (await repo.titleById(id)).imdbId,
   );
   if (trakt.isConfigured) appState.sink = traktSync;
+  // Anime tracked under AniList ids moves to TVDB ids where it maps.
+  if (auth.account != null) unawaited(repo.moveAniListTitles());
   var traktWasConnected = false;
   trakt.addListener(() {
     // Pull as soon as a connection appears (restored or just connected).
@@ -153,6 +155,7 @@ Future<void> main() async {
     if (a != null) {
       appState.bind(a.uid, seedDemo: auth.isSeededProfile).then((_) {
         if (a.email == demoEmail) seedDemoContent(appState, anilist);
+        repo.moveAniListTitles();
       });
     }
   });
