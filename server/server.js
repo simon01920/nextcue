@@ -5,10 +5,15 @@
 //                              until they expire (stale copy if TVDB is down)
 //   POST /auth/send-code       emails the signed-in user a 6-digit code
 //   POST /auth/confirm-code    {code} -> marks the Firebase account verified
+//   POST /auth/reset-request   {email} -> emails a password-reset link to
+//                              <APP_URL>/reset#<uid>.<token> (web/reset.html)
+//   POST /auth/reset-check     {uid, token} -> {email, name} while valid
+//   POST /auth/reset-password  {uid, token, password} -> sets the password
 //   GET  /health               status + cache stats
 //
-// Auth endpoints take the caller's Firebase ID token as `Authorization:
-// Bearer ...`. Secrets come from systemd credentials (ImportCredential=
+// The code endpoints take the caller's Firebase ID token as `Authorization:
+// Bearer ...`; the reset endpoints are anonymous and prove themselves with
+// the emailed token. Secrets come from systemd credentials (ImportCredential=
 // nextcue.*), or from environment variables when run locally.
 const fs = require('node:fs');
 const http = require('node:http');
@@ -20,7 +25,8 @@ const nodemailer = require('nodemailer');
 const { openStore, checkImages, ttlFor } = require('./cache');
 const { tvdbClient, ALLOWED } = require('./tvdb');
 const v = require('./verify');
-const { verificationEmail } = require('./email');
+const { verificationEmail, resetEmail } = require('./email');
+const { passwordProblems } = require('./web/password-rules');
 
 /** A secret by name: systemd credential file, else env var (dev). */
 function secret(name) {
@@ -131,6 +137,19 @@ async function tvdbRoute(url, res) {
   }
 }
 
+// --- emails -------------------------------------------------------------------
+
+function sendMail(to, mail) {
+  return mailer.sendMail({
+    from: process.env.MAIL_FROM,
+    to,
+    subject: mail.subject,
+    text: mail.text,
+    html: mail.html,
+    attachments: [{ filename: 'nextcue.png', path: path.join(__dirname, 'assets', 'logo.png'), cid: 'logo' }],
+  });
+}
+
 // --- verification codes ----------------------------------------------------
 
 async function sendCode(req, res) {
@@ -148,14 +167,7 @@ async function sendCode(req, res) {
 
   const mail = verificationEmail({ name: user.name, code, appUrl: APP_URL, minutes: v.CODE_TTL_MS / 60000 });
   try {
-    await mailer.sendMail({
-      from: process.env.MAIL_FROM,
-      to: user.email,
-      subject: mail.subject,
-      text: mail.text,
-      html: mail.html,
-      attachments: [{ filename: 'nextcue.png', path: path.join(__dirname, 'assets', 'logo.png'), cid: 'logo' }],
-    });
+    await sendMail(user.email, mail);
   } catch (e) {
     console.error('verification email failed', e.message);
     store.deleteCode(user.uid); // don't make the user wait out a code that never arrived
@@ -179,6 +191,76 @@ async function confirmCode(req, res) {
   send(res, 200, { verified: true });
 }
 
+// --- password reset ---------------------------------------------------------
+
+const resetKey = (uid) => `reset:${uid}`;
+
+async function resetRequest(req, res) {
+  if (!codesReady) throw new HttpError(503, 'Password reset is not set up.');
+  const { email } = await readJson(req);
+  if (typeof email !== 'string' || !/^[^@\s]+@[^@\s]+$/.test(email.trim())) {
+    throw new HttpError(400, 'Enter a valid email address.');
+  }
+  // Same answer whether or not the account exists, so the endpoint can't be
+  // used to find out who has one.
+  const done = () => send(res, 200, { sent: true });
+  let user;
+  try {
+    user = await admin.auth().getUserByEmail(email.trim());
+  } catch {
+    return done();
+  }
+  if (user.disabled || !user.providerData.some((p) => p.providerId === 'password')) return done();
+
+  const now = Date.now();
+  const previous = store.getCode(resetKey(user.uid));
+  if (v.sendBlocked(previous, now)) return done();
+  const token = v.newResetToken();
+  store.setCode(resetKey(user.uid), v.newResetRecord(user.uid, token, previous, now));
+  const link = `${APP_URL.replace(/\/$/, '')}/reset#${user.uid}.${token}`;
+  try {
+    await sendMail(user.email, resetEmail({ name: user.displayName, link, minutes: v.RESET_TTL_MS / 60000 }));
+  } catch (e) {
+    console.error('reset email failed', e.message);
+    store.deleteCode(resetKey(user.uid));
+    throw new HttpError(502, "We couldn't send the email. Try again in a moment.");
+  }
+  done();
+}
+
+/** The account a reset link is for; throws a 400 when the link is dead. */
+async function resetUser(body) {
+  const { uid, token } = body;
+  if (typeof uid !== 'string' || !/^[A-Za-z0-9]{1,128}$/.test(uid)) {
+    throw new HttpError(400, 'This link is no longer valid. Ask for a new one in the app.');
+  }
+  const problem = v.resetProblem(uid, store.getCode(resetKey(uid)), token, Date.now());
+  if (problem) throw new HttpError(400, problem);
+  return admin.auth().getUser(uid);
+}
+
+async function resetCheck(req, res) {
+  if (!codesReady) throw new HttpError(503, 'Password reset is not set up.');
+  const user = await resetUser(await readJson(req));
+  send(res, 200, { email: user.email, name: user.displayName ?? '' });
+}
+
+async function resetPassword(req, res) {
+  if (!codesReady) throw new HttpError(503, 'Password reset is not set up.');
+  const body = await readJson(req);
+  const user = await resetUser(body);
+  const password = typeof body.password === 'string' ? body.password : '';
+  const problems = passwordProblems(password, user.email, user.displayName);
+  if (problems.length) {
+    throw new HttpError(400, `Password needs: ${problems.join(', ').toLowerCase()}.`);
+  }
+  // Opening the emailed link also proves the address.
+  await admin.auth().updateUser(user.uid, { password, emailVerified: true });
+  await admin.auth().revokeRefreshTokens(user.uid); // sign out every device
+  store.deleteCode(resetKey(user.uid));
+  send(res, 200, { changed: true, email: user.email });
+}
+
 // --- server ---------------------------------------------------------------
 
 const server = http.createServer(async (req, res) => {
@@ -194,6 +276,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname.startsWith('/tvdb/v4/')) return await tvdbRoute(url, res);
     if (req.method === 'POST' && url.pathname === '/auth/send-code') return await sendCode(req, res);
     if (req.method === 'POST' && url.pathname === '/auth/confirm-code') return await confirmCode(req, res);
+    if (req.method === 'POST' && url.pathname === '/auth/reset-request') return await resetRequest(req, res);
+    if (req.method === 'POST' && url.pathname === '/auth/reset-check') return await resetCheck(req, res);
+    if (req.method === 'POST' && url.pathname === '/auth/reset-password') return await resetPassword(req, res);
     if (req.method === 'GET' && url.pathname === '/health') {
       return send(res, 200, { ok: true, codes: codesReady, ...store.stats() });
     }

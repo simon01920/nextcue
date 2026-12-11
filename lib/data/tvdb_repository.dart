@@ -546,13 +546,42 @@ class TvdbRepository implements ContentRepository {
         type: kind == null
             ? null
             : (kind == MediaKind.movie ? 'movie' : 'series'));
-    return rows
-        .where((j) {
-          final id = (j['objectID'] ?? '') as String;
-          return id.startsWith('series') || id.startsWith('movie');
-        })
+    return rankSearch(
+            rows.where((j) {
+              final id = (j['objectID'] ?? '') as String;
+              return id.startsWith('series') || id.startsWith('movie');
+            }).toList(),
+            query)
         .map(_fromSearch)
         .toList();
+  }
+
+  /// TVDB ranks loose spellings ("Frieden") above the title typed
+  /// ("Frieren: Beyond Journey's End" came 18th; anime suffer most), so
+  /// hits are re-sorted by how well a title matches: exact, then prefix,
+  /// then contains, keeping TVDB's order within each group.
+  static List<Map<String, dynamic>> rankSearch(
+      List<Map<String, dynamic>> rows, String query) {
+    String norm(Object? s) =>
+        '$s'.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    final q = norm(query);
+    if (q.isEmpty) return rows;
+    int score(Map<String, dynamic> j) {
+      final names = [
+        (j['translations'] as Map?)?['eng'],
+        j['name'],
+        j['slug'],
+        ...(j['aliases'] as List? ?? const []),
+      ].where((n) => n != null).map(norm);
+      if (names.any((n) => n == q)) return 3;
+      if (names.any((n) => n.startsWith(q))) return 2;
+      if (names.any((n) => n.contains(q))) return 1;
+      return 0;
+    }
+
+    final scored = [for (final (i, j) in rows.indexed) (score(j), i, j)];
+    scored.sort((a, b) => a.$1 != b.$1 ? b.$1 - a.$1 : a.$2 - b.$2);
+    return [for (final s in scored) s.$3];
   }
 
   /// Artwork lists for the poster/banner picker. TVDB artwork types:
