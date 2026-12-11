@@ -1,8 +1,8 @@
 # Trakt.tv integration: build plan
 
-Status: **approved, ready to build** (decisions below were made by the owner on
-2026-12-11). An implementing agent should read this whole file, then follow
-the [build prompt](#12-build-prompt) at the end, phase by phase.
+Status: **built (phases 0-10), not yet verified against a real Trakt
+account.** Decisions below were made by the owner on 2026-12-11. Setup and
+the manual test checklist: [TRAKT.md](TRAKT.md).
 
 ## 1. Goal
 
