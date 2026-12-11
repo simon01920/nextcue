@@ -13,6 +13,7 @@ import '../theme/tokens.dart';
 import '../widgets/ad_slot.dart';
 import '../widgets/brand.dart';
 import '../widgets/common.dart';
+import '../widgets/half_star_rating.dart';
 import '../widgets/poster.dart';
 import '../widgets/top_tabs.dart';
 
@@ -146,7 +147,9 @@ class _Banner extends StatelessWidget {
                           style: AppTextStyles.rowTitleList
                               .copyWith(color: AppColors.accent)),
                     ],
-                  ),
+                  )
+                else
+                  _CommunityRating(titleId: title.id),
               ],
             ),
           ),
@@ -616,6 +619,57 @@ class _AlsoWatchedRail extends StatelessWidget {
   }
 }
 
+/// Trakt's community rating ("8.9 ★ · 12.3k votes"); nothing until it
+/// loads, or when Trakt has none.
+class _CommunityRating extends StatefulWidget {
+  final String titleId;
+  const _CommunityRating({required this.titleId});
+  @override
+  State<_CommunityRating> createState() => _CommunityRatingState();
+}
+
+class _CommunityRatingState extends State<_CommunityRating> {
+  late final Future<(double, int)?> _future = context
+      .read<ContentRepository>()
+      .communityRating(widget.titleId)
+      .catchError((Object _) => null);
+
+  static String _count(int n) => n >= 1000
+      ? '${(n / 1000).toStringAsFixed(n >= 10000 ? 0 : 1)}k'
+      : '$n';
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<(double, int)?>(
+      future: _future,
+      builder: (context, snap) {
+        final r = snap.data;
+        if (r == null) return const SizedBox.shrink();
+        final (rating, votes) = r;
+        return Semantics(
+          label: 'Trakt rating ${rating.toStringAsFixed(1)} out of 10 '
+              'from $votes votes',
+          excludeSemantics: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(rating.toStringAsFixed(1),
+                    style: AppTextStyles.rowTitleList
+                        .copyWith(color: AppColors.accent)),
+                const SizedBox(width: 2),
+                const Icon(Icons.star, size: 16, color: AppColors.accent),
+              ]),
+              Text('Trakt · ${_count(votes)}',
+                  style: AppTextStyles.microCaps),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _CommentsRow extends StatelessWidget {
   final MediaTitle title;
   const _CommentsRow({required this.title});
@@ -901,31 +955,10 @@ class _MoreTabState extends State<_MoreTab> {
           Text('RATE THIS ${widget.title.isShow ? 'SHOW' : 'MOVIE'}',
               style: AppTextStyles.captionCaps),
           const SizedBox(height: AppSpacing.sm),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var i = 0; i < 5; i++)
-                Semantics(
-                  button: true,
-                  label: '${i + 1} of 5 stars',
-                  selected: i < rating,
-                  child: GestureDetector(
-                    onTap: () => context.read<AppState>().rate(id, i + 1),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-                      child: Column(
-                        children: [
-                          Icon(Icons.star,
-                              size: AppLayout.starSize,
-                              color: i < rating ? AppColors.accent : AppColors.textDisabled),
-                          Text(const ['BAD', 'OK', 'GOOD', 'GREAT', 'WOW'][i],
-                              style: AppTextStyles.microCaps),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+          HalfStarRating(
+            value: rating,
+            label: '${widget.title.isShow ? 'Show' : 'Movie'} rating',
+            onChanged: (v) => context.read<AppState>().rate(id, v),
           ),
         ],
       ),

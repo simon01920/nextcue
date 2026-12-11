@@ -9,9 +9,15 @@
 //                              <APP_URL>/reset#<uid>.<token> (web/reset.html)
 //   POST /auth/reset-check     {uid, token} -> {email, name} while valid
 //   POST /auth/reset-password  {uid, token, password} -> sets the password
+//   POST /trakt/connect        {code, codeVerifier, redirectUri} (PKCE)
+//   POST /trakt/device/start   device-code sign-in (desktop)
+//   POST /trakt/device/poll    {deviceCode} -> connected or {state}
+//   GET  /trakt/token          a current Trakt access token for this user
+//   POST /trakt/disconnect     revoke + forget (docs/TRAKT_PLAN.md section 7)
+//   GET  /map/anilist/<id>     AniList id -> {tvdbId, season, episodeOffset}
 //   GET  /health               status + cache stats
 //
-// The code endpoints take the caller's Firebase ID token as `Authorization:
+// The code and /trakt/ endpoints take the caller's Firebase ID token as `Authorization:
 // Bearer ...`; the reset endpoints are anonymous and prove themselves with
 // the emailed token. Secrets come from systemd credentials (ImportCredential=
 // nextcue.*), or from environment variables when run locally.
@@ -26,6 +32,8 @@ const { openStore, checkImages, ttlFor } = require('./cache');
 const { tvdbClient, ALLOWED } = require('./tvdb');
 const v = require('./verify');
 const { verificationEmail, resetEmail } = require('./email');
+const { traktBroker, TraktError, parseKey } = require('./trakt');
+const { animeMap } = require('./anime');
 const { passwordProblems } = require('./web/password-rules');
 
 /** A secret by name: systemd credential file, else env var (dev). */
@@ -50,6 +58,7 @@ if (!tvdbKey) {
 }
 const tvdb = tvdbClient(tvdbKey);
 const store = openStore(DB_FILE);
+const anime = animeMap(store.db);
 
 // Firebase: verifying ID tokens needs only the project id; marking an
 // email verified needs the project's service account.
@@ -69,6 +78,18 @@ const mailer = smtpPass && process.env.SMTP_HOST
   })
   : null;
 const codesReady = Boolean(mailer && serviceAccount);
+
+// Trakt: the client id is public (the app ships it too); the token key
+// encrypts users' tokens at rest. PKCE needs no client secret.
+const traktKey = secret('trakt_token_key');
+const trakt = process.env.TRAKT_CLIENT_ID && traktKey
+  ? traktBroker({
+    store,
+    clientId: process.env.TRAKT_CLIENT_ID,
+    clientSecret: secret('trakt_client_secret'),
+    key: parseKey(traktKey),
+  })
+  : null;
 
 // --- helpers --------------------------------------------------------------
 
@@ -261,6 +282,25 @@ async function resetPassword(req, res) {
   send(res, 200, { changed: true, email: user.email });
 }
 
+// --- Trakt -----------------------------------------------------------------
+
+async function traktRoute(req, res, url) {
+  if (!trakt) throw new HttpError(503, 'Trakt is not set up on the server.');
+  const { uid } = await caller(req);
+  const route = `${req.method} ${url.pathname}`;
+  if (route === 'POST /trakt/connect') return send(res, 200, await trakt.connect(uid, await readJson(req)));
+  if (route === 'POST /trakt/device/start') return send(res, 200, await trakt.deviceStart());
+  if (route === 'POST /trakt/device/poll') {
+    return send(res, 200, await trakt.devicePoll(uid, (await readJson(req)).deviceCode));
+  }
+  if (route === 'GET /trakt/token') return send(res, 200, await trakt.token(uid), { 'Cache-Control': 'no-store' });
+  if (route === 'POST /trakt/disconnect') {
+    await trakt.disconnect(uid);
+    return send(res, 200, { disconnected: true });
+  }
+  throw new HttpError(404, 'Not found.');
+}
+
 // --- server ---------------------------------------------------------------
 
 const server = http.createServer(async (req, res) => {
@@ -279,13 +319,25 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/auth/reset-request') return await resetRequest(req, res);
     if (req.method === 'POST' && url.pathname === '/auth/reset-check') return await resetCheck(req, res);
     if (req.method === 'POST' && url.pathname === '/auth/reset-password') return await resetPassword(req, res);
+    if (url.pathname.startsWith('/trakt/')) return await traktRoute(req, res, url);
+    const map = /^\/map\/anilist\/(\d{1,9})$/.exec(url.pathname);
+    if (req.method === 'GET' && map) {
+      // Public: read-only public data; on-device accounts track anime too.
+      const m = anime.lookup(Number(map[1]));
+      return m
+        ? send(res, 200, m, { 'Cache-Control': 'public, max-age=86400' })
+        : send(res, 404, { error: 'No TVDB match.' });
+    }
     if (req.method === 'GET' && url.pathname === '/health') {
-      return send(res, 200, { ok: true, codes: codesReady, ...store.stats() });
+      return send(res, 200, {
+        ok: true, codes: codesReady, trakt: Boolean(trakt), anime: anime.size(), ...store.stats(),
+      });
     }
     send(res, 404, { error: 'Not found.' });
   } catch (e) {
-    if (!(e instanceof HttpError)) console.error(e);
-    send(res, e.status || 500, { error: e instanceof HttpError ? e.message : 'Server error.' });
+    const known = e instanceof HttpError || e instanceof TraktError;
+    if (!known) console.error(e); // never includes tokens: they aren't in errors
+    send(res, known ? e.status : 500, { error: known ? e.message : 'Server error.' });
   }
 });
 
@@ -295,6 +347,12 @@ async function upkeep() {
     const r = await checkImages(store, async (u) =>
       (await fetch(u, { method: 'HEAD', signal: AbortSignal.timeout(10_000) })).status);
     const purged = store.purge(Date.now());
+    try {
+      const n = await anime.refresh();
+      if (n) console.log('anime map refreshed', n);
+    } catch (e) {
+      console.error('anime map refresh failed', e.message);
+    }
     if (r.checked || purged) console.log('upkeep', { ...r, purged });
   } catch (e) {
     console.error('upkeep failed', e);

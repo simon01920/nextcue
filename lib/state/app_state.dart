@@ -9,6 +9,17 @@ import '../services/cloud_sync.dart';
 /// Per-show tracking status, mirroring the source app's overflow-menu states.
 enum TrackStatus { watching, planToWatch, stopped, completed }
 
+/// Gets the user's own edits, for a mirror such as Trakt
+/// (docs/TRAKT_PLAN.md section 5). Only edits the user makes on this device
+/// arrive here: changes merged from Firestore or applied from Trakt
+/// ([AppState.applyRemote]) never do, so nothing is pushed back twice.
+abstract class UserEditSink {
+  void watched(String episodeId, bool watched, DateTime? at);
+  void rated(String id, int? outOfTen);
+  void status(String titleId, TrackStatus? from, TrackStatus? to);
+  void favorite(String titleId, bool on);
+}
+
 TrackStatus? trackStatusFrom(String? s) {
   for (final v in TrackStatus.values) {
     if (v.name == s) return v;
@@ -29,6 +40,24 @@ class AppState extends ChangeNotifier {
   /// How long edits gather before one cloud write: rapid swiping becomes a
   /// single document write, which keeps well inside the free daily quota.
   final Duration cloudDebounce;
+
+  /// Receives the user's edits (Trakt sync); null = no mirror.
+  UserEditSink? sink;
+  bool _remote = false;
+  UserEditSink? get _userSink => _remote ? null : sink;
+
+  /// Runs [fn] (calls to the normal mutators) as changes that came from
+  /// elsewhere: saved and sent to Firestore like any edit, but not handed
+  /// to [sink].
+  void applyRemote(void Function() fn) {
+    final was = _remote;
+    _remote = true;
+    try {
+      fn();
+    } finally {
+      _remote = was;
+    }
+  }
 
   SharedPreferences? _prefs;
   String _uid = 'anon';
@@ -91,11 +120,18 @@ class AppState extends ChangeNotifier {
     _favorites
       ..clear()
       ..addAll(p.getStringList(_k('favorites')) ?? const []);
+    final (ratings, migrated) = migrateRatings(
+        jsonDecode(p.getString(_k('ratings')) ?? '{}') as Map<String, dynamic>);
     _episodeRatings
       ..clear()
-      ..addAll((jsonDecode(p.getString(_k('ratings')) ?? '{}')
-              as Map<String, dynamic>)
-          .map((k, v) => MapEntry(k, v as int)));
+      ..addAll(ratings);
+    // Save the doubled map locally so it is never doubled twice. The cloud
+    // copy is left alone: it may be newer, and it migrates the same way
+    // when pulled (it has no marker either).
+    if (migrated) {
+      _dirty.add('ratings');
+      _scheduleSave();
+    }
     _reactions
       ..clear()
       ..addAll((jsonDecode(p.getString(_k('reactions')) ?? '{}')
@@ -280,7 +316,7 @@ class AppState extends ChangeNotifier {
   Future<void>? _pendingSave;
 
   String _encode(String key) => switch (key) {
-        'ratings' => jsonEncode(_episodeRatings),
+        'ratings' => jsonEncode({..._episodeRatings, ratingScaleKey: 10}),
         'reactions' => jsonEncode(_reactions),
         'devices' => jsonEncode(_devices),
         'favChars' => jsonEncode(_favChars),
@@ -386,43 +422,56 @@ class AppState extends ChangeNotifier {
 
   void toggleWatched(String episodeId) =>
       setWatched(episodeId, !_watchedEpisodes.contains(episodeId));
-  void setWatched(String episodeId, bool watched) => _mutate(_watchKeys, () {
-        if (watched) {
-          _addWatched(episodeId);
-          _stampLastWatched(episodeId);
-        } else {
-          _removeWatched(episodeId);
-        }
-      });
+  void setWatched(String episodeId, bool watched) {
+    _mutate(_watchKeys, () {
+      if (watched) {
+        _addWatched(episodeId);
+        _stampLastWatched(episodeId);
+      } else {
+        _removeWatched(episodeId);
+      }
+    });
+    _userSink?.watched(episodeId, watched, watchedAt(episodeId));
+  }
 
   /// Marks every supplied episode watched (or unwatched) in one write —
   /// used by the season-level check and the "mark all" actions.
-  void setManyWatched(Iterable<String> episodeIds, bool watched) =>
-      _mutate(_watchKeys, () {
-        for (final id in episodeIds) {
-          if (watched) {
-            _addWatched(id);
-            _stampLastWatched(id);
-          } else {
-            _removeWatched(id);
-          }
+  void setManyWatched(Iterable<String> episodeIds, bool watched) {
+    final ids = episodeIds.toList();
+    _mutate(_watchKeys, () {
+      for (final id in ids) {
+        if (watched) {
+          _addWatched(id);
+          _stampLastWatched(id);
+        } else {
+          _removeWatched(id);
         }
-      });
+      }
+    });
+    final s = _userSink;
+    if (s != null) {
+      for (final id in ids) {
+        s.watched(id, watched, watchedAt(id));
+      }
+    }
+  }
 
   /// Undo for an un-watch: marks [episodeId] watched again with its
   /// original timestamp, so it returns to the same place in the history.
-  void restoreWatched(String episodeId, DateTime? at) =>
-      _mutate(_watchKeys, () {
-        _addWatched(episodeId);
-        if (at == null) {
-          _stampLastWatched(episodeId);
-          return;
-        }
-        final ms = at.millisecondsSinceEpoch;
-        _watchedAt[episodeId] = ms;
-        final t = _titleOf(episodeId);
-        if ((_lastWatchedAt[t] ?? 0) < ms) _lastWatchedAt[t] = ms;
-      });
+  void restoreWatched(String episodeId, DateTime? at) {
+    _mutate(_watchKeys, () {
+      _addWatched(episodeId);
+      if (at == null) {
+        _stampLastWatched(episodeId);
+        return;
+      }
+      final ms = at.millisecondsSinceEpoch;
+      _watchedAt[episodeId] = ms;
+      final t = _titleOf(episodeId);
+      if ((_lastWatchedAt[t] ?? 0) < ms) _lastWatchedAt[t] = ms;
+    });
+    _userSink?.watched(episodeId, true, watchedAt(episodeId));
+  }
 
   /// When a specific episode was marked watched (null if never / legacy).
   DateTime? watchedAt(String episodeId) {
@@ -447,6 +496,7 @@ class AppState extends ChangeNotifier {
 
   int watchedCountFor(String titleId) => _watchedPerTitle[titleId] ?? 0;
   int get watchedEpisodeTotal => _watchedEpisodes.length;
+  Set<String> get watchedIds => Set.unmodifiable(_watchedEpisodes);
 
   // Favorites — the VHS shelf. Capped per tier. -----------------------------
   static const int favoriteLimitFree = 15;
@@ -458,19 +508,54 @@ class AppState extends ChangeNotifier {
   bool toggleFavorite(String titleId) {
     if (_favorites.contains(titleId)) {
       _mutate(const ['favorites'], () => _favorites.remove(titleId));
+      _userSink?.favorite(titleId, false);
       return true;
     }
     if (_favorites.length >= favoriteLimitFree) return false;
     _mutate(const ['favorites'], () => _favorites.add(titleId));
+    _userSink?.favorite(titleId, true);
     return true;
   }
 
   List<String> get favoriteIds => _favorites.toList();
 
   // Ratings / reactions ---------------------------------------------------
+
+  /// Marker inside the saved ratings map: its values are 1-10 (Trakt's
+  /// scale, shown as half-stars). Maps without it hold the old 1-5 stars.
+  static const String ratingScaleKey = '__scale';
+
+  /// The saved ratings map as 1-10 values, and whether it had to be
+  /// converted from the old 1-5 stars (doubled once).
+  static (Map<String, int>, bool) migrateRatings(Map<String, dynamic> raw) {
+    final scaled = raw[ratingScaleKey] == 10;
+    return (
+      {
+        for (final e in raw.entries)
+          if (e.key != ratingScaleKey && e.value is int)
+            e.key: scaled ? e.value as int : (e.value as int) * 2,
+      },
+      !scaled && raw.keys.any((k) => k != ratingScaleKey),
+    );
+  }
+
+  /// A rating from 1 to 10 (5 stars in half steps), or null.
   int? ratingOf(String episodeId) => _episodeRatings[episodeId];
-  void rate(String episodeId, int stars) =>
-      _mutate(const ['ratings'], () => _episodeRatings[episodeId] = stars);
+  void rate(String episodeId, int outOfTen) {
+    final v = outOfTen.clamp(1, 10);
+    _mutate(const ['ratings'], () => _episodeRatings[episodeId] = v);
+    _userSink?.rated(episodeId, v);
+  }
+
+  /// Removes a rating.
+  void unrate(String id) {
+    if (!_episodeRatings.containsKey(id)) return;
+    _mutate(const ['ratings'], () => _episodeRatings.remove(id));
+    _userSink?.rated(id, null);
+  }
+
+  /// Every rated id with its 1-10 rating.
+  Map<String, int> get ratings => Map.unmodifiable(_episodeRatings);
   String? reactionOf(String episodeId) => _reactions[episodeId];
   void react(String episodeId, String emotion) =>
       _mutate(const ['reactions'], () {
@@ -517,21 +602,104 @@ class AppState extends ChangeNotifier {
             : _favChars[episodeId] = name;
       });
 
+  // Moving titles to new ids (AniList -> TVDB, docs/TRAKT_PLAN.md phase 9) --
+
+  /// The key [key] becomes when title [from] moves to [to], whose episodes
+  /// sit in TVDB season [season] shifted by [offset] (AniList episodes are
+  /// `<id>:1:<n>`). Null when [key] doesn't belong to [from].
+  static String? movedKey(String key, String from, String to, int season, int offset) {
+    if (key == from) return to;
+    if (key.startsWith('$from#')) return '$to${key.substring(from.length)}';
+    if (!key.startsWith('$from:')) return null;
+    final n = int.tryParse(key.split(':').last);
+    return n == null ? null : '$to:$season:${n + offset}';
+  }
+
+  /// Moves everything stored under the titles in [moves] (old id ->
+  /// (new id, season, offset)): watched episodes and their times, statuses,
+  /// ratings, favourites, reactions and answers, devices, characters and
+  /// artwork. Data already stored under the new id wins. The moved data is
+  /// the user's own, so a connected Trakt gets it like any edit.
+  void renameTitles(Map<String, (String, int, int)> moves) {
+    if (moves.isEmpty) return;
+    String? to(String key) {
+      for (final m in moves.entries) {
+        final r = movedKey(key, m.key, m.value.$1, m.value.$2, m.value.$3);
+        if (r != null) return r;
+      }
+      return null;
+    }
+
+    void moveMap<V>(Map<String, V> map) {
+      for (final k in map.keys.toList()) {
+        final n = to(k);
+        if (n == null) continue;
+        final v = map.remove(k) as V;
+        map.putIfAbsent(n, () => v);
+      }
+    }
+
+    final newEpisodes = <String>[];
+    _mutate(persistedKeys.where((k) => k != 'themeMode').toList(), () {
+      for (final k in _watchedEpisodes.toList()) {
+        final n = to(k);
+        if (n == null) continue;
+        _watchedEpisodes.remove(k);
+        if (_watchedEpisodes.add(n)) newEpisodes.add(n);
+      }
+      for (final k in _favorites.toList()) {
+        final n = to(k);
+        if (n == null) continue;
+        _favorites
+          ..remove(k)
+          ..add(n);
+      }
+      moveMap(_watchedAt);
+      moveMap(_lastWatchedAt);
+      moveMap(_statuses);
+      moveMap(_episodeRatings);
+      moveMap(_reactions);
+      moveMap(_devices);
+      moveMap(_favChars);
+      moveMap(_posterOverride);
+      moveMap(_bannerOverride);
+      _watchedPerTitle.clear();
+      for (final id in _watchedEpisodes) {
+        _bumpTitleCount(id, 1);
+      }
+    });
+    final s = _userSink;
+    if (s == null) return;
+    for (final e in newEpisodes) {
+      s.watched(e, true, watchedAt(e));
+    }
+    for (final m in moves.values) {
+      final st = _statuses[m.$1];
+      if (st != null) s.status(m.$1, null, st);
+      final r = _episodeRatings[m.$1];
+      if (r != null) s.rated(m.$1, r);
+    }
+  }
+
   // Track statuses ---------------------------------------------------------
   TrackStatus? statusOf(String titleId) => _statuses[titleId];
-  void setStatus(String titleId, TrackStatus? status) =>
-      _mutate(const ['statuses'], () {
-        if (status == null) {
-          _statuses.remove(titleId);
-        } else {
-          _statuses[titleId] = status;
-        }
-      });
+  void setStatus(String titleId, TrackStatus? status) {
+    final from = _statuses[titleId];
+    _mutate(const ['statuses'], () {
+      if (status == null) {
+        _statuses.remove(titleId);
+      } else {
+        _statuses[titleId] = status;
+      }
+    });
+    if (from != status) _userSink?.status(titleId, from, status);
+  }
   List<String> idsWithStatus(TrackStatus status) => _statuses.entries
       .where((e) => e.value == status)
       .map((e) => e.key)
       .toList();
   List<String> get trackedIds => _statuses.keys.toList();
+  Map<String, TrackStatus> get statuses => Map.unmodifiable(_statuses);
 
   // Artwork overrides ------------------------------------------------------
   String? posterOverride(String titleId) => _posterOverride[titleId];

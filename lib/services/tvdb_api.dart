@@ -101,6 +101,48 @@ class TvdbApi {
     return Duration(seconds: secs.clamp(1, 10));
   }
 
+  /// The NextCue server's AniList -> TVDB mapping (server/anime.js):
+  /// (tvdbId, TVDB season or null for absolute numbering, episode offset),
+  /// or null when there is none. Cached for a week.
+  Future<(int, int?, int)?> mapAniList(int anilistId) async {
+    final uri = Uri.parse('$server/map/anilist/$anilistId');
+    Future<String> fetch() async {
+      final res = await _client.get(uri).timeout(requestTimeout);
+      if (res.statusCode == 404) return 'null';
+      if (res.statusCode != 200) {
+        throw TvdbException('AniList map: HTTP ${res.statusCode}');
+      }
+      return res.body;
+    }
+
+    final cache = _cache;
+    final body = cache == null
+        ? await fetch()
+        : await cache.through(
+            key: uri.toString(), ttl: const Duration(days: 7), fetch: fetch);
+    final j = jsonDecode(body);
+    if (j is! Map<String, dynamic> || j['tvdbId'] is! int) return null;
+    return (
+      j['tvdbId'] as int,
+      j['season'] as int?,
+      j['episodeOffset'] as int? ?? 0,
+    );
+  }
+
+  /// /series/{id} or /movies/{id}: the base record (name, poster, year),
+  /// the same shape as a /filter row. Enough for a rail tile.
+  Future<Map<String, dynamic>> baseRecord(int id, {required bool movie}) async {
+    final body = await _get('/${movie ? 'movies' : 'series'}/$id');
+    return (body['data'] as Map<String, dynamic>?) ?? const {};
+  }
+
+  /// /search/remoteid/{id}: TVDB series/movies known by an outside id
+  /// (an IMDb `tt…`). Rows look like `{series: {...}}` or `{movie: {...}}`.
+  Future<List<Map<String, dynamic>>> searchRemoteId(String remoteId) async {
+    final body = await _get('/search/remoteid/${Uri.encodeComponent(remoteId)}');
+    return (body['data'] as List? ?? const []).cast<Map<String, dynamic>>();
+  }
+
   /// /search — type: 'series' | 'movie' | null (both).
   Future<List<Map<String, dynamic>>> search(
     String query, {

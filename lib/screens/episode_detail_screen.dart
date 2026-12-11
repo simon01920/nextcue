@@ -5,9 +5,12 @@ import 'package:provider/provider.dart';
 
 import '../data/repository.dart';
 import '../models/models.dart';
+import 'comments_screen.dart' show showCommentComposer;
+import '../services/trakt_auth.dart';
 import '../state/app_state.dart';
 import '../theme/tokens.dart';
 import '../widgets/common.dart';
+import '../widgets/half_star_rating.dart';
 import '../widgets/poster.dart';
 
 /// Episode detail. Interactions (watched-on device, rating, feelings,
@@ -168,6 +171,7 @@ class _EpisodeBodyState extends State<_EpisodeBody> {
           const SizedBox(height: AppSpacing.lg),
           _DiscussionSection(
             titleId: title.id,
+            episodeId: ep.id,
             watched: watched,
             open: _discussionOpen,
             onPullHintTap: _openDiscussion,
@@ -412,29 +416,11 @@ class _RateBlock extends StatelessWidget {
         children: [
           Text('RATE THIS EPISODE', style: AppTextStyles.captionCaps),
           const SizedBox(height: AppSpacing.sm),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var i = 0; i < 5; i++)
-                GestureDetector(
-                  onTap: () =>
-                      context.read<AppState>().rate(episodeId, i + 1),
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-                    child: Column(
-                      children: [
-                        Icon(Icons.star,
-                            size: AppLayout.starSize,
-                            color: i < rating
-                                ? AppColors.accent
-                                : AppColors.textDisabled),
-                        Text(_labels[i], style: AppTextStyles.microCaps),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
+          HalfStarRating(
+            value: rating,
+            labels: _labels,
+            label: 'Episode rating',
+            onChanged: (v) => context.read<AppState>().rate(episodeId, v),
           ),
         ],
       ),
@@ -607,12 +593,14 @@ class _EpisodeInfo extends StatelessWidget {
 /// Open: the comment thread.
 class _DiscussionSection extends StatelessWidget {
   final String titleId;
+  final String episodeId;
   final bool watched;
   final bool open;
   final VoidCallback onPullHintTap;
   final VoidCallback onUnlockTap;
   const _DiscussionSection({
     required this.titleId,
+    required this.episodeId,
     required this.watched,
     required this.open,
     required this.onPullHintTap,
@@ -626,7 +614,7 @@ class _DiscussionSection extends StatelessWidget {
       curve: AppMotion.glide,
       alignment: Alignment.topCenter,
       child: open
-          ? _DiscussionThread(titleId: titleId)
+          ? _DiscussionThread(titleId: titleId, episodeId: episodeId)
           : watched
               ? _PullHint(onTap: onPullHintTap)
               : _LockedDiscussion(onUnlockTap: onUnlockTap),
@@ -695,24 +683,58 @@ class _LockedDiscussion extends StatelessWidget {
   }
 }
 
-class _DiscussionThread extends StatelessWidget {
+class _DiscussionThread extends StatefulWidget {
   final String titleId;
-  const _DiscussionThread({required this.titleId});
+  final String episodeId;
+  const _DiscussionThread({required this.titleId, required this.episodeId});
+  @override
+  State<_DiscussionThread> createState() => _DiscussionThreadState();
+}
+
+class _DiscussionThreadState extends State<_DiscussionThread> {
+  late final Future<List<Comment>> _future = context
+      .read<ContentRepository>()
+      .comments(widget.titleId, episodeId: widget.episodeId);
+
+  /// Posted here; shown first (the fetched thread is cached for a while).
+  final List<Comment> _posted = [];
+
+  Future<void> _write() async {
+    final c = await showCommentComposer(context,
+        titleId: widget.titleId, episodeId: widget.episodeId);
+    if (c != null && mounted) setState(() => _posted.insert(0, c));
+  }
 
   @override
   Widget build(BuildContext context) {
-    final repo = context.read<ContentRepository>();
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Discussion',
-              style: AppTextStyles.sectionHeader.copyWith(fontSize: 18)),
+          Row(
+            children: [
+              Expanded(
+                child: Text('Discussion',
+                    style: AppTextStyles.sectionHeader.copyWith(fontSize: 18)),
+              ),
+              if (context.watch<TraktAuth>().isConfigured)
+                TextButton.icon(
+                  onPressed: _write,
+                  icon: const Icon(Icons.edit, size: 16),
+                  label: const Text('Write'),
+                ),
+            ],
+          ),
           const SizedBox(height: AppSpacing.md),
+          for (final c in _posted) _CommentTile(comment: c),
           FutureBuilder<List<Comment>>(
-            future: repo.comments(titleId),
+            future: _future,
             builder: (context, snap) {
+              if (snap.hasError) {
+                return Text("Comments couldn't load. Try again later.",
+                    style: AppTextStyles.subtitle);
+              }
               if (!snap.hasData) {
                 return const Padding(
                   padding: EdgeInsets.all(AppSpacing.lg),
@@ -727,8 +749,8 @@ class _DiscussionThread extends StatelessWidget {
                 );
               }
               final comments = snap.data!;
-              if (comments.isEmpty) {
-                return Text('No comments yet — be the first.',
+              if (comments.isEmpty && _posted.isEmpty) {
+                return Text('No comments on this episode yet.',
                     style: AppTextStyles.subtitle);
               }
               return Column(

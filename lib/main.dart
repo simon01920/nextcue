@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show Timer, unawaited;
 import 'dart:ui' show PlatformDispatcher, PointerDeviceKind;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -17,6 +17,10 @@ import 'services/api_cache.dart';
 import 'services/auth_service.dart';
 import 'services/cloud_sync.dart';
 import 'services/demo_seed.dart';
+import 'services/trakt_api.dart';
+import 'services/trakt_auth.dart';
+import 'services/trakt_ids.dart';
+import 'services/trakt_sync.dart';
 import 'services/tvdb_api.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
@@ -59,16 +63,25 @@ Future<void> main() async {
   }
 
   final appState = AppState(cloud: cloud);
+  // Trakt (docs/TRAKT_PLAN.md): hidden without TRAKT_CLIENT_ID; the
+  // connection itself lives on the NextCue server, keyed by Firebase uid.
+  final trakt = TraktAuth(idToken: authService.idToken);
   // Push queued edits before the session ends so nothing is stranded on
-  // this device.
+  // this device. Deleting the account first revokes Trakt, so the server
+  // keeps no tokens for an account that no longer exists.
   final auth = AuthController(authService,
-      beforeLogout: appState.syncNow, eraseData: appState.eraseAccount);
+      beforeLogout: appState.syncNow,
+      eraseData: (uid) async {
+        if (trakt.isConfigured) await trakt.disconnect();
+        await appState.eraseAccount(uid);
+      });
   final prefs = await SharedPreferences.getInstance();
 
   // Shared response cache for both catalog APIs: repeat requests are served
   // locally instead of re-spending the free-tier quota (strategy PDF §1).
   final apiCache = ApiCache(prefs);
   final anilist = AniListApi(cache: apiCache);
+  final traktApi = TraktApi(cache: apiCache, token: trakt.accessToken);
 
   final onboarded =
       ValueNotifier<bool>(prefs.getBool('nextcue.onboarded') ?? false);
@@ -84,18 +97,65 @@ Future<void> main() async {
     }
   }
 
+  final tvdb = TvdbApi(cache: apiCache);
   final repo = TvdbRepository(
-    tvdb: TvdbApi(cache: apiCache),
+    tvdb: tvdb,
     anilist: anilist,
     appState: appState,
+    trakt: traktApi,
+    traktConnected: () => trakt.connected,
   );
 
+  // Two-way Trakt sync (docs/TRAKT_PLAN.md phase 7): only the user's own
+  // edits go out (appState.sink); Trakt's changes come back via pull().
+  final traktSync = TraktSync(
+    api: traktApi,
+    ids: TraktIds(traktApi, tvdb),
+    state: appState,
+    isConnected: () => trakt.connected,
+    episodeTvdbId: (episodeId) async {
+      final t = await repo.titleById(episodeId.split(':').first);
+      for (final s in t.seasons) {
+        for (final e in s.episodes) {
+          if (e.id == episodeId) return e.tvdbId;
+        }
+      }
+      return null;
+    },
+    movieImdbId: (id) async => (await repo.titleById(id)).imdbId,
+  );
+  if (trakt.isConfigured) appState.sink = traktSync;
+  // Anime tracked under AniList ids moves to TVDB ids where it maps.
+  if (auth.account != null) unawaited(repo.moveAniListTitles());
+  var traktWasConnected = false;
+  trakt.addListener(() {
+    // Pull as soon as a connection appears (restored or just connected).
+    if (trakt.connected && !traktWasConnected) unawaited(traktSync.pull());
+    traktWasConnected = trakt.connected;
+  });
+  Timer.periodic(const Duration(minutes: 15), (_) => traktSync.pull());
+
   // Rebind account data whenever the signed-in account changes.
+  String? traktUid = auth.account?.uid;
+  if (traktUid != null) {
+    traktSync.bind(traktUid, prefs);
+    unawaited(trakt.restore());
+  }
   auth.addListener(() {
     final a = auth.account;
+    if (a?.uid != traktUid) {
+      traktUid = a?.uid;
+      if (a == null) {
+        trakt.signOut();
+      } else {
+        traktSync.bind(a.uid, prefs);
+        unawaited(trakt.restore());
+      }
+    }
     if (a != null) {
       appState.bind(a.uid, seedDemo: auth.isSeededProfile).then((_) {
         if (a.email == demoEmail) seedDemoContent(appState, anilist);
+        repo.moveAniListTitles();
       });
     }
   });
@@ -116,6 +176,9 @@ Future<void> main() async {
     repo: repo,
     onboarded: onboarded,
     apiCache: apiCache,
+    trakt: trakt,
+    traktApi: traktApi,
+    traktSync: traktSync,
   ));
 }
 
@@ -137,6 +200,9 @@ class NextCueApp extends StatefulWidget {
   final ContentRepository repo;
   final ValueNotifier<bool> onboarded;
   final ApiCache apiCache;
+  final TraktAuth trakt;
+  final TraktApi traktApi;
+  final TraktSync traktSync;
   const NextCueApp({
     super.key,
     required this.auth,
@@ -144,6 +210,9 @@ class NextCueApp extends StatefulWidget {
     required this.repo,
     required this.onboarded,
     required this.apiCache,
+    required this.trakt,
+    required this.traktApi,
+    required this.traktSync,
   });
 
   @override
@@ -157,8 +226,15 @@ class _NextCueAppState extends State<NextCueApp> {
   // Flush pending writes when the app is backgrounded: mobile OSes may kill
   // a paused app without another callback.
   late final AppLifecycleListener _lifecycle = AppLifecycleListener(
-    onPause: () => widget.appState.syncNow(),
-    onHide: () => widget.appState.syncNow(),
+    onPause: () {
+      widget.appState.syncNow();
+      widget.traktSync.flush();
+    },
+    onHide: () {
+      widget.appState.syncNow();
+      widget.traktSync.flush();
+    },
+    onResume: () => widget.traktSync.pull(),
   );
 
   @override
@@ -181,6 +257,9 @@ class _NextCueAppState extends State<NextCueApp> {
         ChangeNotifierProvider.value(value: widget.auth),
         Provider<ContentRepository>.value(value: widget.repo),
         Provider<ApiCache>.value(value: widget.apiCache),
+        ChangeNotifierProvider.value(value: widget.trakt),
+        Provider<TraktApi>.value(value: widget.traktApi),
+        ChangeNotifierProvider.value(value: widget.traktSync),
       ],
       child: Builder(
         builder: (context) {

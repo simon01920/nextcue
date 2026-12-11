@@ -19,6 +19,10 @@ TVDB data comes through the NextCue API server (`https://api.nextcue.cc`,
 see [docs/SERVER.md](docs/SERVER.md)), which keeps the TVDB key and caches
 responses. The app holds no TVDB key. With `NEXTCUE_API=` (empty) it falls
 back to keyless AniList data.
+
+Trakt.tv (community comments, ratings, trending, and two-way sync of watch
+history, ratings and watchlist) turns on with `TRAKT_CLIENT_ID`; see
+[docs/TRAKT.md](docs/TRAKT.md).
 Tests and static analysis:
 
 ```bash
