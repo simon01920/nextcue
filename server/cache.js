@@ -1,6 +1,7 @@
 // SQLite store for the API server: cached TVDB responses (with expiry), the
-// artwork URLs they reference (checked periodically for dead files), and
-// pending email verification codes.
+// artwork URLs they reference (checked periodically for dead files),
+// pending email verification codes, and users' Trakt tokens (encrypted by
+// trakt.js before they get here).
 const { DatabaseSync } = require('node:sqlite');
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -34,6 +35,9 @@ function openStore(file) {
       first_seen INTEGER NOT NULL, checked_at INTEGER NOT NULL DEFAULT 0);
     CREATE INDEX IF NOT EXISTS images_due ON images (status, checked_at);
     CREATE TABLE IF NOT EXISTS email_codes (uid TEXT PRIMARY KEY, data TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS trakt_tokens (
+      uid TEXT PRIMARY KEY, tokens TEXT NOT NULL, expires_at INTEGER NOT NULL,
+      username TEXT, updated_at INTEGER NOT NULL);
   `);
   const q = {
     get: db.prepare('SELECT body, expires_at FROM responses WHERE key = ?'),
@@ -50,6 +54,11 @@ function openStore(file) {
     setCode: db.prepare(`INSERT INTO email_codes (uid, data) VALUES (?, ?)
       ON CONFLICT(uid) DO UPDATE SET data = excluded.data`),
     delCode: db.prepare('DELETE FROM email_codes WHERE uid = ?'),
+    getTrakt: db.prepare('SELECT tokens, expires_at, username FROM trakt_tokens WHERE uid = ?'),
+    setTrakt: db.prepare(`INSERT INTO trakt_tokens (uid, tokens, expires_at, username, updated_at)
+      VALUES (?, ?, ?, ?, ?) ON CONFLICT(uid) DO UPDATE SET tokens = excluded.tokens,
+      expires_at = excluded.expires_at, username = excluded.username, updated_at = excluded.updated_at`),
+    delTrakt: db.prepare('DELETE FROM trakt_tokens WHERE uid = ?'),
     stats: db.prepare(`SELECT
       (SELECT count(*) FROM responses) AS responses,
       (SELECT count(*) FROM responses WHERE expires_at < ?) AS expired,
@@ -89,6 +98,14 @@ function openStore(file) {
     },
     setCode: (uid, record) => q.setCode.run(uid, JSON.stringify(record)),
     deleteCode: (uid) => q.delCode.run(uid),
+    /** { tokens (ciphertext), expiresAt, username } or null. */
+    getTrakt: (uid) => {
+      const r = q.getTrakt.get(uid);
+      return r ? { tokens: r.tokens, expiresAt: r.expires_at, username: r.username } : null;
+    },
+    setTrakt: (uid, { tokens, expiresAt, username }, now = Date.now()) =>
+      q.setTrakt.run(uid, tokens, expiresAt, username ?? null, now),
+    deleteTrakt: (uid) => q.delTrakt.run(uid),
     stats: (now = Date.now()) => ({ ...q.stats.get(now) }),
   };
 }

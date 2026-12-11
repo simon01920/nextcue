@@ -14,6 +14,10 @@ process.
 | `POST /auth/reset-request` | `{email}` → emails a link to `nextcue.cc/reset#<uid>.<token>`. Same answer whether or not the account exists. |
 | `POST /auth/reset-check` | `{uid, token}` → the account's email while the link is valid. |
 | `POST /auth/reset-password` | `{uid, token, password}` → checks the app's password rules, sets the password, marks the email verified, signs out every device. |
+| `POST /trakt/connect` | `{code, codeVerifier, redirectUri}` from the app's PKCE sign-in → stores the user's Trakt tokens, returns `{accessToken, expiresAt, username}`. |
+| `POST /trakt/device/start`, `POST /trakt/device/poll` | Device-code sign-in (desktop); poll returns the same as connect, or `{state}` (`pending`, `slow_down`, `denied`, `expired`, `used`, `invalid`). |
+| `GET /trakt/token` | A current access token for the signed-in user, refreshed first when under 24 h remain (one refresh at a time per user: Trakt refresh tokens are single-use). 404 when not connected. |
+| `POST /trakt/disconnect` | Revokes at Trakt and deletes the stored tokens. |
 | `GET /health` | Status and cache stats. |
 
 The code endpoints take the caller's Firebase ID token (`Authorization:
@@ -46,6 +50,8 @@ app.
 | `nextcue.tvdb_api_key` | the TVDB proxy (required) |
 | `nextcue.smtp_pass` | sending code emails (Spacemail login `info@nextcue.cc`; mail is sent from its alias `noreply@`) |
 | `nextcue.firebase_service_account` | marking accounts verified (service account JSON) |
+| `nextcue.trakt_token_key` | encrypting users' Trakt tokens at rest (AES-256-GCM; 32 random bytes, base64) |
+| `nextcue.trakt_client_secret` | optional; only if Trakt's device flow turns out to need it (PKCE doesn't) |
 
 The code endpoints answer 503 until both of the last two exist, and the app
 then sends Firebase's link email instead. To add one:
@@ -59,6 +65,25 @@ The service account file goes the same way: `scp` it to the VPS first, then
 `sudo install -m 0400 key.json /etc/credstore/nextcue.firebase_service_account`.
 
 Non-secret settings are in `/etc/nextcue/api.env` (from `server/deploy/api.env`).
+
+## Trakt tokens
+
+Users connect Trakt once and every device they sign in on uses it (plan:
+[TRAKT_PLAN.md](TRAKT_PLAN.md)). The server keeps their tokens in the
+`trakt_tokens` table, AES-256-GCM encrypted with `nextcue.trakt_token_key`.
+Tokens are never logged, and they are deleted on disconnect. Devices call
+api.trakt.tv themselves with the access token from `GET /trakt/token`.
+
+Trakt stays off (`/trakt/*` answers 503, `/health` shows `"trakt":false`)
+until `TRAKT_CLIENT_ID` is set in `/etc/nextcue/api.env` and the key exists.
+To create the key once:
+
+```bash
+openssl rand -base64 32 | sudo install -m 0400 /dev/stdin /etc/credstore/nextcue.trakt_token_key
+```
+
+Losing the key disconnects everyone (their tokens can't be read), so don't
+regenerate it.
 
 ## Deploy / update
 
