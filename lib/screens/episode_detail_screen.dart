@@ -10,6 +10,7 @@ import '../services/trakt_auth.dart';
 import '../state/app_state.dart';
 import '../theme/tokens.dart';
 import '../widgets/common.dart';
+import '../widgets/half_star_rating.dart';
 import '../widgets/poster.dart';
 
 /// Episode detail. Interactions (watched-on device, rating, feelings,
@@ -415,29 +416,11 @@ class _RateBlock extends StatelessWidget {
         children: [
           Text('RATE THIS EPISODE', style: AppTextStyles.captionCaps),
           const SizedBox(height: AppSpacing.sm),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var i = 0; i < 5; i++)
-                GestureDetector(
-                  onTap: () =>
-                      context.read<AppState>().rate(episodeId, i + 1),
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-                    child: Column(
-                      children: [
-                        Icon(Icons.star,
-                            size: AppLayout.starSize,
-                            color: i < rating
-                                ? AppColors.accent
-                                : AppColors.textDisabled),
-                        Text(_labels[i], style: AppTextStyles.microCaps),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
+          HalfStarRating(
+            value: rating,
+            labels: _labels,
+            label: 'Episode rating',
+            onChanged: (v) => context.read<AppState>().rate(episodeId, v),
           ),
         ],
       ),

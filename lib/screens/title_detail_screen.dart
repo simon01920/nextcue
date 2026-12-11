@@ -13,6 +13,7 @@ import '../theme/tokens.dart';
 import '../widgets/ad_slot.dart';
 import '../widgets/brand.dart';
 import '../widgets/common.dart';
+import '../widgets/half_star_rating.dart';
 import '../widgets/poster.dart';
 import '../widgets/top_tabs.dart';
 
@@ -954,31 +955,10 @@ class _MoreTabState extends State<_MoreTab> {
           Text('RATE THIS ${widget.title.isShow ? 'SHOW' : 'MOVIE'}',
               style: AppTextStyles.captionCaps),
           const SizedBox(height: AppSpacing.sm),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var i = 0; i < 5; i++)
-                Semantics(
-                  button: true,
-                  label: '${i + 1} of 5 stars',
-                  selected: i < rating,
-                  child: GestureDetector(
-                    onTap: () => context.read<AppState>().rate(id, i + 1),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-                      child: Column(
-                        children: [
-                          Icon(Icons.star,
-                              size: AppLayout.starSize,
-                              color: i < rating ? AppColors.accent : AppColors.textDisabled),
-                          Text(const ['BAD', 'OK', 'GOOD', 'GREAT', 'WOW'][i],
-                              style: AppTextStyles.microCaps),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+          HalfStarRating(
+            value: rating,
+            label: '${widget.title.isShow ? 'Show' : 'Movie'} rating',
+            onChanged: (v) => context.read<AppState>().rate(id, v),
           ),
         ],
       ),

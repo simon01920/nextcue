@@ -91,11 +91,18 @@ class AppState extends ChangeNotifier {
     _favorites
       ..clear()
       ..addAll(p.getStringList(_k('favorites')) ?? const []);
+    final (ratings, migrated) = migrateRatings(
+        jsonDecode(p.getString(_k('ratings')) ?? '{}') as Map<String, dynamic>);
     _episodeRatings
       ..clear()
-      ..addAll((jsonDecode(p.getString(_k('ratings')) ?? '{}')
-              as Map<String, dynamic>)
-          .map((k, v) => MapEntry(k, v as int)));
+      ..addAll(ratings);
+    // Save the doubled map locally so it is never doubled twice. The cloud
+    // copy is left alone: it may be newer, and it migrates the same way
+    // when pulled (it has no marker either).
+    if (migrated) {
+      _dirty.add('ratings');
+      _scheduleSave();
+    }
     _reactions
       ..clear()
       ..addAll((jsonDecode(p.getString(_k('reactions')) ?? '{}')
@@ -280,7 +287,7 @@ class AppState extends ChangeNotifier {
   Future<void>? _pendingSave;
 
   String _encode(String key) => switch (key) {
-        'ratings' => jsonEncode(_episodeRatings),
+        'ratings' => jsonEncode({..._episodeRatings, ratingScaleKey: 10}),
         'reactions' => jsonEncode(_reactions),
         'devices' => jsonEncode(_devices),
         'favChars' => jsonEncode(_favChars),
@@ -468,9 +475,29 @@ class AppState extends ChangeNotifier {
   List<String> get favoriteIds => _favorites.toList();
 
   // Ratings / reactions ---------------------------------------------------
+
+  /// Marker inside the saved ratings map: its values are 1-10 (Trakt's
+  /// scale, shown as half-stars). Maps without it hold the old 1-5 stars.
+  static const String ratingScaleKey = '__scale';
+
+  /// The saved ratings map as 1-10 values, and whether it had to be
+  /// converted from the old 1-5 stars (doubled once).
+  static (Map<String, int>, bool) migrateRatings(Map<String, dynamic> raw) {
+    final scaled = raw[ratingScaleKey] == 10;
+    return (
+      {
+        for (final e in raw.entries)
+          if (e.key != ratingScaleKey && e.value is int)
+            e.key: scaled ? e.value as int : (e.value as int) * 2,
+      },
+      !scaled && raw.keys.any((k) => k != ratingScaleKey),
+    );
+  }
+
+  /// A rating from 1 to 10 (5 stars in half steps), or null.
   int? ratingOf(String episodeId) => _episodeRatings[episodeId];
-  void rate(String episodeId, int stars) =>
-      _mutate(const ['ratings'], () => _episodeRatings[episodeId] = stars);
+  void rate(String episodeId, int outOfTen) => _mutate(const ['ratings'],
+      () => _episodeRatings[episodeId] = outOfTen.clamp(1, 10));
   String? reactionOf(String episodeId) => _reactions[episodeId];
   void react(String episodeId, String emotion) =>
       _mutate(const ['reactions'], () {
