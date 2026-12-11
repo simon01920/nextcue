@@ -71,10 +71,23 @@ in December 2026.
 - `GET /sync/last_activities` returns per-category timestamps; use it to
   decide what to pull.
 
-**Not yet verified (Phase 0 checks them before anything is built on them):**
-CORS on `api.trakt.tv` for the Flutter web build; the favorites endpoints
-(`/sync/favorites`) and the "dropped shows" endpoints; Trakt's terms for an
-app with ads or a paid tier; Trakt branding/attribution requirements.
+**Phase 0 results (2026-12-11):**
+
+- **CORS: passes.** Preflights to `/shows/trending`, `/oauth/token` and
+  `/sync/history` from `Origin: https://nextcue.cc` answer 204 with
+  `Access-Control-Allow-Origin: *`, allowed headers `content-type,
+  authorization, trakt-api-key, trakt-api-version`, and methods
+  GET/PUT/POST/DELETE/PATCH. `Retry-After` and `X-Ratelimit` are exposed.
+- **Favorites and dropped: the routes exist.** `GET|POST /sync/favorites`
+  and `GET|POST /users/hidden/dropped` reject a fake API key with 403, while
+  an unknown path gives 404. Their exact behaviour and the free-account
+  favorites cap still need a real client id to confirm (Phase 7).
+- **Ads / paid-tier terms and attribution rules: not verified.** trakt.tv's
+  terms and the API docs sit behind a bot check the agent must not bypass.
+  Ads stay off (`ADS` unset) until the owner reads the terms.
+- **App registration: pending (owner).** No `TRAKT_CLIENT_ID` yet in `.env`
+  or `api.env`. Phases 1-6 can be built and unit-tested without it; nothing
+  is verified against a real Trakt account until it exists.
 
 ## 4. Where things are in the codebase today
 
