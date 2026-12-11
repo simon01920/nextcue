@@ -17,6 +17,8 @@ import 'services/api_cache.dart';
 import 'services/auth_service.dart';
 import 'services/cloud_sync.dart';
 import 'services/demo_seed.dart';
+import 'services/trakt_api.dart';
+import 'services/trakt_auth.dart';
 import 'services/tvdb_api.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
@@ -59,16 +61,25 @@ Future<void> main() async {
   }
 
   final appState = AppState(cloud: cloud);
+  // Trakt (docs/TRAKT_PLAN.md): hidden without TRAKT_CLIENT_ID; the
+  // connection itself lives on the NextCue server, keyed by Firebase uid.
+  final trakt = TraktAuth(idToken: authService.idToken);
   // Push queued edits before the session ends so nothing is stranded on
-  // this device.
+  // this device. Deleting the account first revokes Trakt, so the server
+  // keeps no tokens for an account that no longer exists.
   final auth = AuthController(authService,
-      beforeLogout: appState.syncNow, eraseData: appState.eraseAccount);
+      beforeLogout: appState.syncNow,
+      eraseData: (uid) async {
+        if (trakt.isConfigured) await trakt.disconnect();
+        await appState.eraseAccount(uid);
+      });
   final prefs = await SharedPreferences.getInstance();
 
   // Shared response cache for both catalog APIs: repeat requests are served
   // locally instead of re-spending the free-tier quota (strategy PDF §1).
   final apiCache = ApiCache(prefs);
   final anilist = AniListApi(cache: apiCache);
+  final traktApi = TraktApi(cache: apiCache, token: trakt.accessToken);
 
   final onboarded =
       ValueNotifier<bool>(prefs.getBool('nextcue.onboarded') ?? false);
@@ -91,8 +102,14 @@ Future<void> main() async {
   );
 
   // Rebind account data whenever the signed-in account changes.
+  String? traktUid = auth.account?.uid;
+  if (traktUid != null) unawaited(trakt.restore());
   auth.addListener(() {
     final a = auth.account;
+    if (a?.uid != traktUid) {
+      traktUid = a?.uid;
+      a == null ? trakt.signOut() : unawaited(trakt.restore());
+    }
     if (a != null) {
       appState.bind(a.uid, seedDemo: auth.isSeededProfile).then((_) {
         if (a.email == demoEmail) seedDemoContent(appState, anilist);
@@ -116,6 +133,8 @@ Future<void> main() async {
     repo: repo,
     onboarded: onboarded,
     apiCache: apiCache,
+    trakt: trakt,
+    traktApi: traktApi,
   ));
 }
 
@@ -137,6 +156,8 @@ class NextCueApp extends StatefulWidget {
   final ContentRepository repo;
   final ValueNotifier<bool> onboarded;
   final ApiCache apiCache;
+  final TraktAuth trakt;
+  final TraktApi traktApi;
   const NextCueApp({
     super.key,
     required this.auth,
@@ -144,6 +165,8 @@ class NextCueApp extends StatefulWidget {
     required this.repo,
     required this.onboarded,
     required this.apiCache,
+    required this.trakt,
+    required this.traktApi,
   });
 
   @override
@@ -181,6 +204,8 @@ class _NextCueAppState extends State<NextCueApp> {
         ChangeNotifierProvider.value(value: widget.auth),
         Provider<ContentRepository>.value(value: widget.repo),
         Provider<ApiCache>.value(value: widget.apiCache),
+        ChangeNotifierProvider.value(value: widget.trakt),
+        Provider<TraktApi>.value(value: widget.traktApi),
       ],
       child: Builder(
         builder: (context) {

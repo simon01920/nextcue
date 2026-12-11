@@ -1,8 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../services/api_cache.dart';
 import '../services/auth_service.dart';
+import '../services/trakt_api.dart';
+import '../services/trakt_auth.dart';
 import '../state/app_state.dart';
 import '../theme/tokens.dart';
 import '../widgets/common.dart';
@@ -48,6 +54,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _accountTab() {
     final account = context.watch<AuthController>().account;
+    final trakt = context.watch<TraktAuth>();
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.md),
       children: [
@@ -60,6 +67,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const Divider(height: AppSpacing.xxl),
         _sectionHeaderRow('Social Networks'),
         _navRow('Edit linked accounts'),
+        if (trakt.isConfigured) ...[
+          const Divider(height: AppSpacing.xxl),
+          _sectionHeaderRow('Trakt'),
+          if (trakt.connected) ...[
+            _labelValue('Connected as', trakt.username ?? 'your Trakt account'),
+            _navRow('Disconnect Trakt',
+                sub: 'Your history on Trakt stays there.',
+                onTap: _disconnectTrakt),
+          ] else
+            _navRow('Connect Trakt',
+                sub: 'Connect once and it works on every device you sign '
+                    'in on.',
+                onTap: _connectTrakt),
+        ],
         const Divider(height: AppSpacing.xxl),
         _sectionHeaderRow('Subscription Services'),
         _navRow('Edit your subscription services'),
@@ -86,6 +107,58 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ],
     );
+  }
+
+  void _say(String message) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+
+  Future<void> _connectTrakt() async {
+    final trakt = context.read<TraktAuth>();
+    if (TraktAuth.usesDeviceCode) {
+      await showDialog<void>(
+          context: context, builder: (_) => _TraktDeviceDialog(trakt: trakt));
+    } else {
+      try {
+        await trakt.connect();
+      } on TraktException catch (e) {
+        if (mounted) _say(e.message);
+        return;
+      } on PlatformException catch (e) {
+        // The user closed Trakt's page.
+        if (e.code != 'CANCELED' && mounted) _say('Trakt sign-in failed.');
+        return;
+      }
+    }
+    if (mounted && trakt.connected) {
+      _say('Trakt connected${trakt.username == null ? '' : ' as ${trakt.username}'}.');
+    }
+  }
+
+  Future<void> _disconnectTrakt() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Disconnect Trakt?'),
+        content: const Text('NextCue stops using your Trakt account on all '
+            'your devices. Your history on Trakt stays there.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Disconnect')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await context.read<TraktAuth>().disconnect();
+      if (mounted) _say('Trakt disconnected.');
+    } on TraktException catch (e) {
+      if (mounted) _say(e.message);
+    }
   }
 
   Future<void> _changePassword() async {
@@ -421,6 +494,122 @@ class _SettingsTabs extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Desktop Trakt sign-in: shows the code to enter at trakt.tv/activate and
+/// polls until the user approves, denies, or the code expires.
+class _TraktDeviceDialog extends StatefulWidget {
+  const _TraktDeviceDialog({required this.trakt});
+  final TraktAuth trakt;
+  @override
+  State<_TraktDeviceDialog> createState() => _TraktDeviceDialogState();
+}
+
+class _TraktDeviceDialogState extends State<_TraktDeviceDialog> {
+  TraktDeviceCode? _code;
+  String? _error;
+  Timer? _poll;
+  DateTime? _deadline;
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _start() async {
+    try {
+      final code = await widget.trakt.startDevice();
+      if (!mounted) return;
+      setState(() {
+        _code = code;
+        _deadline = DateTime.now().add(code.expiresIn);
+      });
+      _schedule(code.interval);
+    } on TraktException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  void _schedule(Duration wait) {
+    _poll = Timer(wait, () async {
+      final code = _code;
+      if (!mounted || code == null) return;
+      String state;
+      try {
+        state = await widget.trakt.pollDevice(code);
+      } on TraktException catch (e) {
+        if (mounted) setState(() => _error = e.message);
+        return;
+      }
+      if (!mounted) return;
+      switch (state) {
+        case 'connected':
+          Navigator.pop(context);
+        case 'pending':
+          if (DateTime.now().isAfter(_deadline!)) {
+            setState(() => _error = 'The code expired. Try again.');
+          } else {
+            _schedule(code.interval);
+          }
+        case 'slow_down':
+          _schedule(code.interval * 2);
+        case 'denied':
+          setState(() => _error = 'Access was denied on Trakt.');
+        default:
+          setState(() => _error = 'The code expired. Try again.');
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final code = _code;
+    return AlertDialog(
+      title: const Text('Connect Trakt'),
+      content: _error != null
+          ? Text(_error!, style: const TextStyle(color: AppColors.error))
+          : code == null
+              ? const SizedBox(
+                  height: 64,
+                  child: Center(child: CircularProgressIndicator()))
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Open ${code.verificationUrl} and enter this code:',
+                        style: AppTextStyles.subtitle),
+                    const SizedBox(height: AppSpacing.md),
+                    SelectableText(code.userCode,
+                        style: AppTextStyles.screenTitle
+                            .copyWith(letterSpacing: 4)),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text('This window closes once you approve.',
+                        style: AppTextStyles.subtitle),
+                  ],
+                ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel')),
+        if (code != null && _error == null)
+          TextButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: code.userCode));
+              launchUrl(Uri.parse(code.verificationUrl),
+                  mode: LaunchMode.externalApplication);
+            },
+            child: const Text('Copy code and open Trakt'),
+          ),
+      ],
     );
   }
 }

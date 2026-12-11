@@ -46,6 +46,10 @@ abstract class AuthService {
   Future<void> sendPasswordReset(String email) async =>
       throw AuthException('Password reset needs an online account.');
 
+  /// The signed-in user's Firebase ID token, for the NextCue API server
+  /// (Trakt connection); null for on-device accounts.
+  Future<String?> idToken() async => null;
+
   /// Whether [signInWithGoogle] is available (Firebase-backed only).
   bool get supportsGoogle => false;
 
@@ -466,6 +470,9 @@ class FirebaseAuthService extends AuthService {
       throw AuthException(friendlyFirebaseError(e.code, action));
     }
   }
+
+  @override
+  Future<String?> idToken() async => _auth.currentUser?.getIdToken();
 
   /// POSTs to the NextCue API server (server/, docs/SERVER.md) as the
   /// signed-in user. Returns the status and the decoded JSON body.
