@@ -20,14 +20,16 @@ class TvdbApi {
       limiter =
           limiter ??
           RateLimiter(
-            maxRequests: 60,
-            per: const Duration(minutes: 1),
-            maxConcurrent: 6,
+            maxRequests: 40,
+            per: const Duration(seconds: 5),
+            maxConcurrent: 8,
           );
 
-  /// TVDB publishes no hard per-key limit but throttles bursts with 429s,
-  /// and the key is shared by every install, so each device keeps to a
-  /// modest budget and backs off fully after a 429.
+  /// Requests go to the NextCue server, which caches TVDB for everyone;
+  /// its nginx allows 10/s with a burst of 40 per address. 40 per 5 s stays
+  /// inside that (a cold watch list of 100 shows loads in seconds, not the
+  /// minutes a 60/min budget took, when titles past the 8 s wait limit
+  /// failed and dropped out of the list). A 429 still pauses everything.
   final RateLimiter limiter;
 
   static const String server = String.fromEnvironment(
@@ -67,6 +69,9 @@ class TvdbApi {
       key: uri.toString(),
       ttl: ttlFor(path),
       fetch: () => _fetchRaw(path, uri),
+      // Expired metadata shows at once and refreshes behind the scenes;
+      // episode lists stay blocking so a newly aired episode is never late.
+      revalidate: !path.contains('/episodes'),
     );
     return jsonDecode(body) as Map<String, dynamic>;
   }

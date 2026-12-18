@@ -151,6 +151,30 @@ void main() {
     expect(calls, 5, reason: 'b, the least recently used, was dropped');
   });
 
+  test('revalidate: an expired copy comes back at once and refreshes',
+      () async {
+    var now = DateTime(2026);
+    final cache = ApiCache(prefs, clock: () => now);
+    var version = 1;
+    var calls = 0;
+    Future<String> get({bool revalidate = true}) => cache.through(
+        key: 'k',
+        ttl: const Duration(hours: 1),
+        revalidate: revalidate,
+        fetch: () async {
+          calls++;
+          return 'v${version++}';
+        });
+    expect(await get(), 'v1');
+    now = now.add(const Duration(hours: 2)); // expired
+    expect(await get(), 'v1', reason: 'no wait for the network');
+    await Future<void>.delayed(Duration.zero);
+    expect(calls, 2, reason: 'refreshed in the background');
+    expect(await get(), 'v2');
+    now = now.add(const Duration(days: 40)); // beyond maxStale
+    expect(await get(), 'v3', reason: 'too old to stand in: waits');
+  });
+
   test('clear() removes every persisted entry', () async {
     final cache = ApiCache(prefs);
     await cache.through(
