@@ -233,7 +233,11 @@ class _NextCueAppState extends State<NextCueApp> {
       widget.appState.syncNow();
       widget.traktSync.flush();
     },
-    onResume: () => widget.traktSync.pull(),
+    // Back in front: take in what other devices and Trakt changed.
+    onResume: () {
+      widget.appState.syncNow();
+      widget.traktSync.pull();
+    },
   );
 
   @override

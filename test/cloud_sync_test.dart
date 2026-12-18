@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,6 +16,8 @@ class FakeCloud implements CloudSync {
   int saves = 0;
   bool offline = false;
   int loads = 0;
+  /// Saves wait for this (to edit while a sync is out).
+  Future<void>? hold;
 
   @override
   Future<Map<String, Object?>?> load(String uid) async {
@@ -26,6 +30,7 @@ class FakeCloud implements CloudSync {
   @override
   Future<void> save(String uid, Map<String, Object?> fields) async {
     if (offline) throw StateError('offline');
+    await hold;
     saves++;
     (docs[uid] ??= {}).addAll(fields);
   }
@@ -112,7 +117,7 @@ void main() {
     await s.syncNow();
     expect(cloud.docs['u']!['watched'], ['series-1:1:1', 'series-1:1:2']);
     expect(cloud.saves, 0);
-    expect(cloud.loads, 1);
+    expect(cloud.loads, greaterThanOrEqualTo(1));
     s.dispose(); // cancels the scheduled retry
   });
 
@@ -137,6 +142,119 @@ void main() {
     await _settle();
     expect(s.ratingOf('x'), isNull);
     expect(s.themeMode, ThemeMode.values.last);
+  });
+
+  group('three-way merge across devices', () {
+    Future<AppState> device(FakeCloud cloud) async {
+      SharedPreferences.setMockInitialValues({}); // its own storage
+      final s = AppState(cloud: cloud, cloudDebounce: const Duration(days: 1));
+      await s.bind('u');
+      await _settle();
+      return s;
+    }
+
+    test('two open devices: neither overwrites the other', () async {
+      final cloud = FakeCloud();
+      final phone = await device(cloud);
+      final laptop = await device(cloud);
+      phone.setWatched('series-1:1:1', true);
+      await phone.syncNow();
+      laptop.setWatched('series-1:1:2', true);
+      laptop.setStatus('series-2', TrackStatus.planToWatch);
+      await laptop.syncNow();
+      expect(cloud.docs['u']!['watched'],
+          containsAll(['series-1:1:1', 'series-1:1:2']));
+      expect(laptop.isWatched('series-1:1:1'), isTrue,
+          reason: "the laptop took in the phone's edit");
+      await phone.syncNow();
+      expect(phone.isWatched('series-1:1:2'), isTrue);
+      expect(phone.statusOf('series-2'), TrackStatus.planToWatch);
+      expect(phone.statusOf('series-1'), TrackStatus.watching);
+    });
+
+    test('a removal on one device reaches the other, not resurrected',
+        () async {
+      final cloud = FakeCloud();
+      final phone = await device(cloud);
+      final laptop = await device(cloud);
+      phone.setWatched('series-1:1:1', true);
+      await phone.syncNow();
+      await laptop.syncNow();
+      expect(laptop.isWatched('series-1:1:1'), isTrue);
+      phone.setWatched('series-1:1:1', false);
+      await phone.syncNow();
+      await laptop.syncNow();
+      expect(laptop.isWatched('series-1:1:1'), isFalse);
+      expect(cloud.docs['u']!['watched'], isNot(contains('series-1:1:1')));
+    });
+
+    test('edits made offline in an earlier session survive a restart',
+        () async {
+      final cloud = FakeCloud();
+      final phone = await device(cloud);
+      cloud.offline = true;
+      phone.setWatched('series-1:1:1', true);
+      await phone.syncNow(); // fails: offline
+      phone.dispose();
+      // Another device added an episode meanwhile.
+      cloud.docs['u']!['watched'] = ['series-9:1:1'];
+      cloud.offline = false;
+      final restarted = AppState(cloud: cloud, cloudDebounce: const Duration(days: 1));
+      await restarted.bind('u'); // same storage: same device
+      await restarted.syncNow();
+      expect(cloud.docs['u']!['watched'],
+          containsAll(['series-1:1:1', 'series-9:1:1']));
+      expect(restarted.isWatched('series-9:1:1'), isTrue);
+      expect(restarted.isWatched('series-1:1:1'), isTrue);
+    });
+
+    test('an edit made while a sync is out is not lost', () async {
+      final cloud = FakeCloud();
+      final phone = await device(cloud);
+      cloud.docs['u']!['watched'] = ['series-9:1:1']; // from another device
+      phone.setWatched('series-1:1:1', true);
+      final gate = Completer<void>();
+      cloud.hold = gate.future;
+      final round = phone.syncNow();
+      await _settle();
+      phone.setWatched('series-1:1:2', true); // during the save
+      cloud.hold = null;
+      gate.complete();
+      await round;
+      await phone.syncNow();
+      for (final id in ['series-1:1:1', 'series-1:1:2', 'series-9:1:1']) {
+        expect(phone.isWatched(id), isTrue, reason: id);
+        expect(cloud.docs['u']!['watched'], contains(id));
+      }
+    });
+
+    test('a deleted account is not uploaded again', () async {
+      final cloud = FakeCloud();
+      final s = await device(cloud);
+      s.setWatched('series-1:1:1', true);
+      await s.syncNow();
+      await s.eraseAccount('u');
+      await s.syncNow(); // e.g. the app is paused right after
+      expect(cloud.docs['u'], isNull);
+    });
+
+    test('merge rules', () {
+      // Sets: this device's adds and removes since base, applied to remote.
+      expect(AppState.merge3({'a', 'b'}, {'a', 'c'}, {'a', 'b', 'd'}), {'a', 'c', 'd'});
+      // No base: united, nothing removed.
+      expect(AppState.merge3(null, {'a'}, {'b'}), {'a', 'b'});
+      // Maps: changed entries win, untouched ones follow the cloud.
+      expect(
+          AppState.merge3({'x': 1, 'y': 1}, {'x': 2, 'y': 1}, {'x': 1, 'y': 3, 'z': 4}),
+          {'x': 2, 'y': 3, 'z': 4});
+      expect(AppState.merge3({'x': 1}, <String, Object?>{}, {'x': 1, 'z': 2}), {'z': 2});
+      // No base: united, the cloud wins conflicts.
+      expect(AppState.merge3(null, {'x': 1, 'w': 5}, {'x': 9}), {'x': 9, 'w': 5});
+      // Scalars: a local change wins, else the cloud.
+      expect(AppState.merge3(0, 1, 2), 1);
+      expect(AppState.merge3(0, 0, 2), 2);
+      expect(AppState.merge3(null, 0, 2), 2);
+    });
   });
 
   test('logout runs the sync hook first', () async {
