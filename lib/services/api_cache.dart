@@ -80,6 +80,7 @@ class ApiCache {
     // Tier 1: memory.
     final mem = _mem[key];
     if (mem != null && now.difference(mem.storedAt) < ttl) {
+      _remember(key, mem); // most recently used
       _touch(hashKey(key));
       return Future.value(mem.body);
     }
@@ -95,7 +96,7 @@ class ApiCache {
         );
         if (now.difference(storedAt) < ttl) {
           final body = obj['b'] as String;
-          _mem[key] = _MemEntry(body, storedAt);
+          _remember(key, _MemEntry(body, storedAt));
           _touch(hash);
           return Future.value(body);
         }
@@ -162,9 +163,28 @@ class ApiCache {
     // Index flushed on next put/evict — avoids write churn on read hits.
   }
 
+  /// Memory tier budget, in characters of response text (bodies too big to
+  /// persist live only here, so without a cap a long session of browsing
+  /// kept every episode list it ever loaded).
+  static const int memoryBudgetChars = 8 * 1024 * 1024;
+  int _memChars = 0;
+
+  /// Stores [e] as the most recently used entry, dropping the least
+  /// recently used ones past [memoryBudgetChars].
+  void _remember(String key, _MemEntry e) {
+    final old = _mem.remove(key);
+    if (old != null) _memChars -= old.body.length;
+    _mem[key] = e;
+    _memChars += e.body.length;
+    while (_memChars > memoryBudgetChars && _mem.length > 1) {
+      final first = _mem.keys.first;
+      _memChars -= _mem.remove(first)!.body.length;
+    }
+  }
+
   void _put(String key, String body) {
     final now = _clock();
-    _mem[key] = _MemEntry(body, now);
+    _remember(key, _MemEntry(body, now));
     final size = body.length;
     if (size > maxEntryBytes) return; // memory-only
 
@@ -225,6 +245,7 @@ class ApiCache {
 
   Future<void> clear() async {
     _mem.clear();
+    _memChars = 0;
     for (final hash in _index.keys.toList()) {
       await _prefs.remove(_entryKey(hash));
     }

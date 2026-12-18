@@ -128,6 +128,29 @@ void main() {
         isNotNull);
   });
 
+  test('the memory tier is capped; recently used entries stay', () async {
+    // Oversized bodies are memory-only, so only the memory budget limits them.
+    final cache = ApiCache(prefs, maxEntryBytes: 10);
+    final big = 'x' * (ApiCache.memoryBudgetChars ~/ 3);
+    var calls = 0;
+    Future<String> get(String k) => cache.through(
+        key: k, ttl: const Duration(hours: 1), fetch: () async {
+          calls++;
+          return big;
+        });
+    await get('a');
+    await get('b');
+    await get('a'); // a is now the most recently used
+    await get('c');
+    await get('d'); // over budget: the least recently used (b) goes
+    expect(calls, 4);
+    await get('a');
+    await get('d');
+    expect(calls, 4, reason: 'a was used recently, d is the newest: both kept');
+    await get('b');
+    expect(calls, 5, reason: 'b, the least recently used, was dropped');
+  });
+
   test('clear() removes every persisted entry', () async {
     final cache = ApiCache(prefs);
     await cache.through(
