@@ -113,15 +113,8 @@ Future<void> main() async {
     ids: TraktIds(traktApi, tvdb),
     state: appState,
     isConnected: () => trakt.connected,
-    episodeTvdbId: (episodeId) async {
-      final t = await repo.titleById(episodeId.split(':').first);
-      for (final s in t.seasons) {
-        for (final e in s.episodes) {
-          if (e.id == episodeId) return e.tvdbId;
-        }
-      }
-      return null;
-    },
+    episodeTvdbId: repo.episodeTvdbId,
+    episodeKeys: repo.episodeKeys,
     movieImdbId: (id) async => (await repo.titleById(id)).imdbId,
   );
   if (trakt.isConfigured) appState.sink = traktSync;
@@ -143,21 +136,21 @@ Future<void> main() async {
   }
   auth.addListener(() {
     final a = auth.account;
-    if (a?.uid != traktUid) {
-      traktUid = a?.uid;
-      if (a == null) {
-        trakt.signOut();
-      } else {
-        traktSync.bind(a.uid, prefs);
-        unawaited(trakt.restore());
-      }
+    // Only a different account needs its data loaded: AuthController also
+    // notifies for the same account (verification refresh, email links),
+    // and re-binding reloads everything and re-reads Firestore.
+    if (a?.uid == traktUid) return;
+    traktUid = a?.uid;
+    if (a == null) {
+      trakt.signOut();
+      return;
     }
-    if (a != null) {
-      appState.bind(a.uid, seedDemo: auth.isSeededProfile).then((_) {
-        if (a.email == demoEmail) seedDemoContent(appState, anilist);
-        repo.moveAniListTitles();
-      });
-    }
+    traktSync.bind(a.uid, prefs);
+    unawaited(trakt.restore());
+    appState.bind(a.uid, seedDemo: auth.isSeededProfile).then((_) {
+      if (a.email == demoEmail) seedDemoContent(appState, anilist);
+      repo.moveAniListTitles();
+    });
   });
 
   // Seed the ambient palette before the first frame so startup never paints
@@ -193,6 +186,12 @@ FirebaseOptions? _firebaseOptions() {
     return null;
   }
 }
+
+/// Mouse and trackpad drags scroll like touch, so the watch list's
+/// pull-down history works on desktop too. One instance, so rebuilding the
+/// app never looks like a scroll-behavior change.
+final ScrollBehavior _scrollBehavior = const MaterialScrollBehavior()
+    .copyWith(dragDevices: PointerDeviceKind.values.toSet());
 
 class NextCueApp extends StatefulWidget {
   final AuthController auth;
@@ -234,7 +233,11 @@ class _NextCueAppState extends State<NextCueApp> {
       widget.appState.syncNow();
       widget.traktSync.flush();
     },
-    onResume: () => widget.traktSync.pull(),
+    // Back in front: take in what other devices and Trakt changed.
+    onResume: () {
+      widget.appState.syncNow();
+      widget.traktSync.pull();
+    },
   );
 
   @override
@@ -263,14 +266,13 @@ class _NextCueAppState extends State<NextCueApp> {
       ],
       child: Builder(
         builder: (context) {
-          final mode = context.watch<AppState>().themeMode;
+          // Only the theme rebuilds the app root; watching all of AppState
+          // here rebuilt every screen on every tick of an episode.
+          final mode = context.select((AppState a) => a.themeMode);
           return MaterialApp.router(
             title: 'NextCue',
             debugShowCheckedModeBanner: false,
-            // Mouse and trackpad drags scroll like touch, so the watch
-            // list's pull-down history works on desktop too.
-            scrollBehavior: const MaterialScrollBehavior().copyWith(
-                dragDevices: PointerDeviceKind.values.toSet()),
+            scrollBehavior: _scrollBehavior,
             theme: AppTheme.light,
             darkTheme: AppTheme.dark,
             themeMode: mode,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +21,10 @@ class FakeTrakt {
   List<Map<String, dynamic>> ratings = [];
   List<Map<String, dynamic>> watchlist = [];
   String? limitPath; // writes to this path answer 420
+  /// /shows/1/seasons?extended=episodes: Trakt's numbering for show 1.
+  List<Map<String, dynamic>> seasons = [];
+  /// Writes wait for this (to test edits made while a send is in flight).
+  Future<void>? hold;
   final writes = <(String, Map<String, dynamic>)>[];
 
   http.Client get client => MockClient((req) async {
@@ -27,6 +32,7 @@ class FakeTrakt {
         if (req.method == 'POST') {
           if (p == limitPath) return http.Response('', 420);
           writes.add((p, jsonDecode(req.body) as Map<String, dynamic>));
+          await hold;
           return http.Response('{}', 201);
         }
         final Object body = switch (p) {
@@ -34,6 +40,7 @@ class FakeTrakt {
           '/sync/watched/shows' => watchedShows,
           '/sync/ratings' => ratings,
           '/sync/watchlist' => watchlist,
+          '/shows/1/seasons' => seasons,
           _ => <Object>[],
         };
         return http.Response(jsonEncode(body), 200);
@@ -63,7 +70,10 @@ void main() {
   late AppState state;
   late TraktSync sync;
 
-  Future<void> setUpSync({bool connected = true, Map<String, int>? tvdbEpisodes}) async {
+  Future<void> setUpSync(
+      {bool connected = true,
+      Map<String, int>? tvdbEpisodes,
+      Future<Map<int, String>> Function(String)? episodeKeys}) async {
     SharedPreferences.setMockInitialValues({});
     trakt = FakeTrakt();
     state = AppState();
@@ -81,6 +91,7 @@ void main() {
       isConnected: () => connected,
       episodeTvdbId: (id) async => tvdbEpisodes?[id],
       movieImdbId: (id) async => id == 'movie-113' ? 'tt1375666' : null,
+      episodeKeys: episodeKeys,
       flushDelay: const Duration(days: 1), // tests flush by hand
     );
     sync.bind('u', await SharedPreferences.getInstance());
@@ -187,6 +198,98 @@ void main() {
     expect(state.isWatched('series-4:1:1'), isFalse);
     await sync.pull(force: true);
     expect(state.isWatched('series-4:1:1'), isTrue);
+  });
+
+  test("pulled history is placed by TVDB episode id, not Trakt's numbers",
+      () async {
+    // Trakt numbers show 2's 13th episode as S2E1 and has a special
+    // (S0E1); TVDB has it as S1E13 and no special in NextCue's seasons.
+    await setUpSync(
+        episodeKeys: (show) async =>
+            show == 'series-2' ? {7013: 'series-2:1:13', 7001: 'series-2:1:1'} : {});
+    trakt.seasons = [
+      {
+        'number': 1,
+        'episodes': [
+          {'number': 1, 'ids': {'tvdb': 7001}}
+        ]
+      },
+      {
+        'number': 2,
+        'episodes': [
+          {'number': 1, 'ids': {'tvdb': 7013}}
+        ]
+      },
+    ];
+    trakt.watchedShows = [
+      _watchedShow(2, [
+        (1, 1, '2026-01-01T00:00:00.000Z'),
+        (2, 1, '2026-01-02T00:00:00.000Z'),
+        (0, 1, '2026-01-03T00:00:00.000Z'),
+      ])
+    ];
+    await sync.pull();
+    expect(state.isWatched('series-2:1:13'), isTrue);
+    expect(state.isWatched('series-2:2:1'), isFalse, reason: 'not the wrong episode');
+    expect(state.isWatched('series-2:0:1'), isFalse, reason: 'specials are not in NextCue');
+    expect(trakt.writes.where((w) => w.$1 == '/sync/history'), isEmpty,
+        reason: 'nothing re-sent as a duplicate play');
+  });
+
+  test('specials are skipped even without a numbering map', () async {
+    await setUpSync();
+    trakt.watchedShows = [
+      _watchedShow(4, [(0, 1, '2026-01-01T00:00:00.000Z'), (1, 1, '2026-01-01T00:00:00.000Z')])
+    ];
+    await sync.pull();
+    expect(state.isWatched('series-4:0:1'), isFalse);
+    expect(state.isWatched('series-4:1:1'), isTrue);
+  });
+
+  test('un-watching while the watch is being sent still reaches Trakt',
+      () async {
+    await setUpSync();
+    final gate = Completer<void>();
+    trakt.hold = gate.future;
+    state.setWatched('series-1:1:1', true);
+    final sending = sync.flush();
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    state.setWatched('series-1:1:1', false); // while the add is in flight
+    gate.complete();
+    await sending;
+    expect(sync.pending, 1, reason: 'the removal is still queued');
+    trakt.hold = null;
+    await sync.flush();
+    expect(trakt.writes.map((w) => w.$1), ['/sync/history', '/sync/history/remove']);
+  });
+
+  test('after reset and a new connection, edits flush on their own again',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    trakt = FakeTrakt();
+    state = AppState();
+    await state.bind('u');
+    final api = TraktApi(
+      clientId: 'cid',
+      client: trakt.client,
+      token: ({bool refresh = false}) async => 'tok',
+      writes: RateLimiter(maxRequests: 100, per: const Duration(seconds: 1)),
+    );
+    sync = TraktSync(
+      api: api,
+      ids: TraktIds(api, TvdbApi(client: trakt.client)),
+      state: state,
+      isConnected: () => true,
+      flushDelay: const Duration(milliseconds: 20),
+    )..bind('u', await SharedPreferences.getInstance());
+    state.sink = sync;
+    state.setWatched('series-1:1:1', true); // starts the timer
+    await sync.reset(); // disconnect cancels it
+    state.setWatched('series-1:1:2', true);
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(trakt.writes, isNotEmpty, reason: 'the flush timer was re-armed');
+    expect(sync.pending, 0);
   });
 
   test('a pending local edit survives a pull that lacks it', () async {
