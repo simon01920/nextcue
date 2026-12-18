@@ -99,6 +99,30 @@ test('near expiry, parallel requests share one refresh', async () => {
   assert.equal(calls.filter((c) => c.path === '/users/settings').length, 1);
 });
 
+test('Trakt down during the refresh window: the still-valid token is handed out', async () => {
+  let down = false;
+  const { b, store, setClock } = broker({
+    '/oauth/token': (body) => {
+      if (body.grant_type === 'authorization_code') return tokenReply(1);
+      if (down === 'throw') throw new Error('network');
+      return down ? [503, null] : tokenReply(2);
+    },
+    '/users/settings': settings,
+  });
+  await b.connect('u1', { code: 'c', codeVerifier: 'v', redirectUri: 'nextcue://trakt' });
+  setClock(NOW + 7 * DAY - REFRESH_BEFORE_MS + 1000); // inside the window, not expired
+  for (down of [true, 'throw']) {
+    const t = await b.token('u1');
+    assert.equal(t.accessToken, 'access-1');
+    assert.ok(store.getTrakt('u1'), 'connection kept');
+  }
+  setClock(NOW + 7 * DAY); // expired: now it is an error
+  down = true;
+  await assert.rejects(b.token('u1'), (e) => e.status === 502);
+  down = false;
+  assert.equal((await b.token('u1')).accessToken, 'access-2', 'recovers once Trakt is back');
+});
+
 test('a revoked refresh token disconnects instead of retrying', async () => {
   const { b, store, setClock } = broker({
     '/oauth/token': (body) => (body.grant_type === 'refresh_token' ? [401, null] : tokenReply(1)),
