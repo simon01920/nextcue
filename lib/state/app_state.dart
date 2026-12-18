@@ -114,6 +114,7 @@ class AppState extends ChangeNotifier {
 
     // Local data paints first; the cloud copy is merged when it arrives so
     // startup never waits on the network.
+    _pullRetry?.cancel(); // a retry for the previous account
     if (cloud != null) unawaited(_pullCloud(uid));
   }
 
@@ -208,6 +209,7 @@ class AppState extends ChangeNotifier {
 
   final Set<String> _cloudDirty = {};
   Timer? _cloudTimer;
+  Timer? _pullRetry;
 
   /// The persisted value for [key], in the shape stored on disk.
   Object _rawValue(String key) => switch (key) {
@@ -217,8 +219,21 @@ class AppState extends ChangeNotifier {
         _ => _encode(key),
       };
 
-  Future<void> _pullCloud(String uid) async {
-    final remote = await cloud!.load(uid);
+  Future<void> _pullCloud(String uid, [int attempt = 0]) async {
+    final Map<String, Object?>? remote;
+    try {
+      remote = await cloud!.load(uid);
+    } catch (_) {
+      // Couldn't tell what the cloud has: try again later rather than
+      // assume it's empty (that would overwrite it with this device's data).
+      // Edits made meanwhile still go up on their own, key by key.
+      final wait = Duration(seconds: 15 << attempt.clamp(0, 5)); // ≤ 8 min
+      _pullRetry?.cancel();
+      _pullRetry = Timer(wait, () {
+        if (uid == _uid) unawaited(_pullCloud(uid, attempt + 1));
+      });
+      return;
+    }
     final p = _prefs;
     if (p == null || uid != _uid) return; // account changed meanwhile
     if (remote == null) {
@@ -282,6 +297,7 @@ class AppState extends ChangeNotifier {
   /// (account deletion). Pending edits are dropped, not uploaded.
   Future<void> eraseAccount(String uid) async {
     _cloudTimer?.cancel();
+    _pullRetry?.cancel();
     _cloudDirty.clear();
     _dirty.clear();
     await cloud?.delete(uid);
@@ -300,6 +316,7 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _cloudTimer?.cancel();
+    _pullRetry?.cancel();
     super.dispose();
   }
 

@@ -13,10 +13,12 @@ class FakeCloud implements CloudSync {
   final Map<String, Map<String, Object?>> docs = {};
   int saves = 0;
   bool offline = false;
+  int loads = 0;
 
   @override
   Future<Map<String, Object?>?> load(String uid) async {
-    if (offline) return null;
+    loads++;
+    if (offline) throw StateError('offline');
     final d = docs[uid];
     return d == null ? null : Map.of(d);
   }
@@ -93,6 +95,25 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 120));
     expect(cloud.saves - before, 1);
     expect(s.watchedCountFor('series-1'), 20);
+  });
+
+  test('offline at sign-in: nothing is uploaded over the cloud copy',
+      () async {
+    final cloud = FakeCloud()
+      ..docs['u'] = {
+        'watched': ['series-1:1:1', 'series-1:1:2'],
+        'statuses': '{"series-1":"watching"}',
+      };
+    cloud.offline = true;
+    // A new device: nothing local. Offline, it must not push its empty state.
+    final s = AppState(cloud: cloud, cloudDebounce: Duration.zero);
+    await s.bind('u');
+    await _settle();
+    await s.syncNow();
+    expect(cloud.docs['u']!['watched'], ['series-1:1:1', 'series-1:1:2']);
+    expect(cloud.saves, 0);
+    expect(cloud.loads, 1);
+    s.dispose(); // cancels the scheduled retry
   });
 
   test('offline save is retried on the next sync', () async {

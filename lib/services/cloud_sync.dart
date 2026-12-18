@@ -9,8 +9,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// the same values (string lists, JSON strings, ints), so local and remote
 /// share one codec and a field is never interpreted in two ways.
 abstract class CloudSync {
-  /// The account's stored fields, or null when nothing has been uploaded
-  /// yet (first sign-in) or the backend could not be reached.
+  /// The account's stored fields, or null when the server confirms nothing
+  /// has been uploaded yet (first sign-in). Throws when it can't tell
+  /// (offline, slow, no cached copy): treating that as "nothing there"
+  /// would upload this device's state, possibly empty, over the account's.
   Future<Map<String, Object?>?> load(String uid);
 
   /// Merges [fields] into the account's document.
@@ -43,26 +45,26 @@ class FirestoreCloudSync implements CloudSync {
 
   @override
   Future<Map<String, Object?>?> load(String uid) async {
+    DocumentSnapshot<Map<String, dynamic>> snap;
     try {
       // Server first so a second device sees the latest state; fall back to
       // the offline cache when the network is slow or absent.
-      final snap = await _doc(uid)
+      snap = await _doc(uid)
           .get(const GetOptions(source: Source.serverAndCache))
           .timeout(const Duration(seconds: 8));
-      final data = snap.data();
-      if (data == null) return null;
-      final state = data['state'];
-      return state is Map ? Map<String, Object?>.from(state) : null;
     } catch (_) {
-      try {
-        final cached =
-            await _doc(uid).get(const GetOptions(source: Source.cache));
-        final state = cached.data()?['state'];
-        return state is Map ? Map<String, Object?>.from(state) : null;
-      } catch (_) {
-        return null;
-      }
+      // Throws again when nothing is cached: the caller retries later.
+      snap = await _doc(uid).get(const GetOptions(source: Source.cache));
     }
+    if (!snap.exists) {
+      // Only the server can say the document doesn't exist.
+      if (snap.metadata.isFromCache) {
+        throw StateError('cloud copy unknown (offline)');
+      }
+      return null;
+    }
+    final state = snap.data()?['state'];
+    return state is Map ? Map<String, Object?>.from(state) : null;
   }
 
   @override
