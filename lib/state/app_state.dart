@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -495,10 +496,20 @@ class AppState extends ChangeNotifier {
   /// recorded (legacy data) sort last but are still listed, so nothing the
   /// user has marked is invisible to the history sheet.
   List<String> get watchHistory {
-    final ids = _watchedEpisodes.toList();
-    ids.sort((a, b) => (_watchedAt[b] ?? 0).compareTo(_watchedAt[a] ?? 0));
-    return ids;
+    // Sorted once per change, not on every rebuild of a history list.
+    if (_historyRevision != revision) {
+      _history = List.unmodifiable(_watchedEpisodes.toList()
+        ..sort((a, b) => (_watchedAt[b] ?? 0).compareTo(_watchedAt[a] ?? 0)));
+      _historyRevision = revision;
+    }
+    return _history;
   }
+
+  List<String> _history = const [];
+  int _historyRevision = -1;
+
+  /// Watched episode count per title id (read-only view).
+  Map<String, int> get watchedPerTitle => UnmodifiableMapView(_watchedPerTitle);
 
   /// When the user last marked any episode of [titleId] watched.
   DateTime? lastWatchedAt(String titleId) {

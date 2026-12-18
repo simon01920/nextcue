@@ -187,6 +187,12 @@ FirebaseOptions? _firebaseOptions() {
   }
 }
 
+/// Mouse and trackpad drags scroll like touch, so the watch list's
+/// pull-down history works on desktop too. One instance, so rebuilding the
+/// app never looks like a scroll-behavior change.
+final ScrollBehavior _scrollBehavior = const MaterialScrollBehavior()
+    .copyWith(dragDevices: PointerDeviceKind.values.toSet());
+
 class NextCueApp extends StatefulWidget {
   final AuthController auth;
   final AppState appState;
@@ -256,14 +262,13 @@ class _NextCueAppState extends State<NextCueApp> {
       ],
       child: Builder(
         builder: (context) {
-          final mode = context.watch<AppState>().themeMode;
+          // Only the theme rebuilds the app root; watching all of AppState
+          // here rebuilt every screen on every tick of an episode.
+          final mode = context.select((AppState a) => a.themeMode);
           return MaterialApp.router(
             title: 'NextCue',
             debugShowCheckedModeBanner: false,
-            // Mouse and trackpad drags scroll like touch, so the watch
-            // list's pull-down history works on desktop too.
-            scrollBehavior: const MaterialScrollBehavior().copyWith(
-                dragDevices: PointerDeviceKind.values.toSet()),
+            scrollBehavior: _scrollBehavior,
             theme: AppTheme.light,
             darkTheme: AppTheme.dark,
             themeMode: mode,

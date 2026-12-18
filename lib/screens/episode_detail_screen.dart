@@ -144,10 +144,10 @@ class _EpisodeBodyState extends State<_EpisodeBody> {
   Widget build(BuildContext context) {
     final title = widget.title;
     final ep = widget.ep;
-    final appState = context.watch<AppState>();
     // AppState is the only source of truth; OR-ing the model's seed flag
-    // in here made a seeded episode impossible to un-watch.
-    final watched = appState.isWatched(ep.id);
+    // in here made a seeded episode impossible to un-watch. select: a
+    // rating or reaction tap rebuilds its own block, not the whole page.
+    final watched = context.select((AppState a) => a.isWatched(ep.id));
     return NotificationListener<ScrollNotification>(
       onNotification: (n) => _onScroll(n, watched),
       child: ListView(
@@ -220,10 +220,9 @@ class _EpisodeCard extends StatelessWidget {
   const _EpisodeCard({required this.title, required this.ep});
   @override
   Widget build(BuildContext context) {
-    final appState = context.watch<AppState>();
     // AppState is the only source of truth; OR-ing the model's seed flag
     // in here made a seeded episode impossible to un-watch.
-    final watched = appState.isWatched(ep.id);
+    final watched = context.select((AppState a) => a.isWatched(ep.id));
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
       child: Column(

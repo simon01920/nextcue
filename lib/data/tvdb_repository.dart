@@ -563,7 +563,7 @@ class TvdbRepository implements ContentRepository {
   Future<List<UpcomingItem>> showUpcoming() async {
     if (_connected) {
       try {
-        return await _traktUpcoming();
+        return await _traktUpcomingCached();
       } catch (_) {
         // Fall back to the TVDB air dates below.
       }
@@ -625,7 +625,8 @@ class TvdbRepository implements ContentRepository {
   @override
   Future<List<MediaTitle>> topForYou() {
     if (_connected) {
-      return _memoList('topForYou:trakt', () async {
+      // Per account: these are the signed-in user's own recommendations.
+      return _memoList('topForYou:trakt:${appState.uid}', () async {
         try {
           final list = await _traktTiles(MediaKind.show,
               '/recommendations/shows', {'limit': '15', 'ignore_collected': 'true'},
@@ -644,6 +645,27 @@ class TvdbRepository implements ContentRepository {
 
   /// The connected user's Trakt calendar (next 33 days), with real air
   /// times.
+  /// The Trakt calendar, reused for 10 minutes per account and tracked set
+  /// (Upcoming rebuilds often; the calendar changes rarely).
+  Future<List<UpcomingItem>> _traktUpcomingCached() {
+    final key = '${appState.uid}|${appState.trackedIds.length}';
+    final hit = _traktCalendar;
+    if (hit != null &&
+        hit.$1 == key &&
+        DateTime.now().difference(hit.$2) < const Duration(minutes: 10)) {
+      return hit.$3;
+    }
+    final f = _traktUpcoming();
+    _traktCalendar = (key, DateTime.now(), f);
+    f.catchError((Object _) {
+      if (identical(_traktCalendar?.$3, f)) _traktCalendar = null;
+      return const <UpcomingItem>[];
+    });
+    return f;
+  }
+
+  (String, DateTime, Future<List<UpcomingItem>>)? _traktCalendar;
+
   Future<List<UpcomingItem>> _traktUpcoming() async {
     final now = DateTime.now();
     final start = '${now.year}-${now.month.toString().padLeft(2, '0')}-'
