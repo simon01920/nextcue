@@ -106,6 +106,9 @@ class AppState extends ChangeNotifier {
       _cloudDirty.addAll(const ['statuses', 'watched']);
       await _flush();
     }
+    // A new account: screens memoize on [revision], so it must move or they
+    // keep showing the previous account's lists.
+    revision++;
     notifyListeners();
 
     // Local data paints first; the cloud copy is merged when it arrives so
@@ -423,6 +426,9 @@ class AppState extends ChangeNotifier {
   void toggleWatched(String episodeId) =>
       setWatched(episodeId, !_watchedEpisodes.contains(episodeId));
   void setWatched(String episodeId, bool watched) {
+    // Already so: re-stamping would move it in the history and send Trakt a
+    // second play.
+    if (isWatched(episodeId) == watched) return;
     _mutate(_watchKeys, () {
       if (watched) {
         _addWatched(episodeId);
@@ -437,7 +443,13 @@ class AppState extends ChangeNotifier {
   /// Marks every supplied episode watched (or unwatched) in one write —
   /// used by the season-level check and the "mark all" actions.
   void setManyWatched(Iterable<String> episodeIds, bool watched) {
-    final ids = episodeIds.toList();
+    // Only the ones that change ("mark season" passes the whole season,
+    // including episodes already watched: no new stamp, no second play).
+    final ids = [
+      for (final id in episodeIds.toSet())
+        if (isWatched(id) != watched) id
+    ];
+    if (ids.isEmpty) return;
     _mutate(_watchKeys, () {
       for (final id in ids) {
         if (watched) {

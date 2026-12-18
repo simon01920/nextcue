@@ -113,15 +113,8 @@ Future<void> main() async {
     ids: TraktIds(traktApi, tvdb),
     state: appState,
     isConnected: () => trakt.connected,
-    episodeTvdbId: (episodeId) async {
-      final t = await repo.titleById(episodeId.split(':').first);
-      for (final s in t.seasons) {
-        for (final e in s.episodes) {
-          if (e.id == episodeId) return e.tvdbId;
-        }
-      }
-      return null;
-    },
+    episodeTvdbId: repo.episodeTvdbId,
+    episodeKeys: repo.episodeKeys,
     movieImdbId: (id) async => (await repo.titleById(id)).imdbId,
   );
   if (trakt.isConfigured) appState.sink = traktSync;
@@ -143,21 +136,21 @@ Future<void> main() async {
   }
   auth.addListener(() {
     final a = auth.account;
-    if (a?.uid != traktUid) {
-      traktUid = a?.uid;
-      if (a == null) {
-        trakt.signOut();
-      } else {
-        traktSync.bind(a.uid, prefs);
-        unawaited(trakt.restore());
-      }
+    // Only a different account needs its data loaded: AuthController also
+    // notifies for the same account (verification refresh, email links),
+    // and re-binding reloads everything and re-reads Firestore.
+    if (a?.uid == traktUid) return;
+    traktUid = a?.uid;
+    if (a == null) {
+      trakt.signOut();
+      return;
     }
-    if (a != null) {
-      appState.bind(a.uid, seedDemo: auth.isSeededProfile).then((_) {
-        if (a.email == demoEmail) seedDemoContent(appState, anilist);
-        repo.moveAniListTitles();
-      });
-    }
+    traktSync.bind(a.uid, prefs);
+    unawaited(trakt.restore());
+    appState.bind(a.uid, seedDemo: auth.isSeededProfile).then((_) {
+      if (a.email == demoEmail) seedDemoContent(appState, anilist);
+      repo.moveAniListTitles();
+    });
   });
 
   // Seed the ambient palette before the first frame so startup never paints

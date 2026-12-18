@@ -20,6 +20,19 @@ Map<String, dynamic> _ep(int s, int n) => {
       'aired': '2001-01-01',
     };
 
+class _Sent implements UserEditSink {
+  _Sent(this.ids);
+  final List<String> ids;
+  @override
+  void watched(String episodeId, bool watched, DateTime? at) => ids.add(episodeId);
+  @override
+  void rated(String id, int? outOfTen) {}
+  @override
+  void status(String titleId, TrackStatus? from, TrackStatus? to) {}
+  @override
+  void favorite(String titleId, bool on) {}
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -109,6 +122,35 @@ void main() {
   });
 
   group('AppState', () {
+    test('marking a season keeps already-watched episodes as they were',
+        () async {
+      final s = AppState();
+      await s.bind('u');
+      final sent = <String>[];
+      s.sink = _Sent(sent);
+      s.setWatched('a:1:1', true);
+      final first = s.watchedAt('a:1:1');
+      sent.clear();
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+      s.setManyWatched(['a:1:1', 'a:1:2', 'a:1:2'], true);
+      expect(s.watchedAt('a:1:1'), first, reason: 'not re-stamped');
+      expect(sent, ['a:1:2'], reason: 'no second play for Trakt');
+      sent.clear();
+      s.setWatched('a:1:2', true);
+      expect(sent, isEmpty);
+      final rev = s.revision;
+      s.setManyWatched(['a:1:9'], false);
+      expect(s.revision, rev, reason: 'nothing changed, nothing rebuilt');
+    });
+
+    test('binding another account moves revision (screens refetch)', () async {
+      final s = AppState();
+      await s.bind('alice');
+      final rev = s.revision;
+      await s.bind('bob');
+      expect(s.revision, greaterThan(rev));
+    });
+
     test('watchedCountFor stays in step with toggles and bulk marks', () async {
       final s = AppState();
       await s.bind('u');

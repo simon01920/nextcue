@@ -504,6 +504,24 @@ class TvdbRepository implements ContentRepository {
         metaLine: '',
       );
 
+  /// The TVDB episode id of a NextCue episode id, from its (cached) title.
+  Future<int?> episodeTvdbId(String episodeId) async {
+    final t = await titleById(episodeId.split(':').first);
+    for (final s in t.seasons) {
+      for (final e in s.episodes) {
+        if (e.id == episodeId) return e.tvdbId;
+      }
+    }
+    return null;
+  }
+
+  /// A show's episodes as TVDB episode id -> NextCue episode id.
+  Future<Map<int, String>> episodeKeys(String showId) async => {
+        for (final s in (await titleById(showId)).seasons)
+          for (final e in s.episodes)
+            if (e.tvdbId != null) e.tvdbId!: e.id,
+      };
+
   /// Loads [ids] concurrently, keeping input order and skipping titles that
   /// fail (one broken title must not sink a list).
   Future<List<MediaTitle>> _titlesOrdered(Iterable<String> ids) async {
@@ -905,10 +923,19 @@ class TvdbRepository implements ContentRepository {
     if (path == null) return const [];
     var where = path;
     if (episodeId != null) {
-      // Episode ids are `series-<tvdb>:<season>:<number>`.
+      // Episode ids are `series-<tvdb>:<season>:<number>` in TVDB's order;
+      // Trakt's numbers can differ, so ask Trakt by the TVDB episode id.
       final p = episodeId.split(':');
       if (p.length != 3) return const [];
-      where = '$path/seasons/${p[1]}/episodes/${p[2]}';
+      (int, int)? trakts;
+      try {
+        final tvdbEp = await episodeTvdbId(episodeId);
+        if (tvdbEp != null) trakts = await _traktIds!.traktEpisodeNumbers(tvdbEp);
+      } catch (_) {
+        // Lookup failed: TVDB's numbers are right for most shows.
+      }
+      final (s, n) = trakts ?? (int.parse(p[1]), int.parse(p[2]));
+      where = '$path/seasons/$s/episodes/$n';
     }
     return _comments(await trakt!.get(
         '/$where/comments/${newest ? 'newest' : 'likes'}',

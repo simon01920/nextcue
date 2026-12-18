@@ -33,6 +33,7 @@ class TraktSync extends ChangeNotifier implements UserEditSink {
     required this.isConnected,
     this.episodeTvdbId,
     this.movieImdbId,
+    this.episodeKeys,
     this.flushDelay = const Duration(seconds: 5),
   });
 
@@ -47,6 +48,11 @@ class TraktSync extends ChangeNotifier implements UserEditSink {
 
   /// A movie's IMDb id (Trakt knows movies by IMDb more reliably).
   final Future<String?> Function(String movieId)? movieImdbId;
+
+  /// A show's episodes as TVDB episode id -> NextCue episode id. Pulled
+  /// history is translated through it, because Trakt's season/number can
+  /// differ from TVDB's. Without it, Trakt's numbers are used as they are.
+  final Future<Map<int, String>> Function(String showId)? episodeKeys;
   final Duration flushDelay;
 
   /// Decision 5: history, ratings, watchlist and dropped on; favorites off.
@@ -64,6 +70,7 @@ class TraktSync extends ChangeNotifier implements UserEditSink {
   final Map<TraktCategory, bool> _enabled = {...defaults};
   Timer? _timer;
   bool _flushing = false;
+  final Set<Map<String, Object?>> _sending = Set.identity();
   bool _pulling = false;
 
   DateTime? lastSync;
@@ -81,6 +88,7 @@ class TraktSync extends ChangeNotifier implements UserEditSink {
   /// Loads this account's outbox, switches and sync state.
   void bind(String uid, SharedPreferences prefs) {
     _timer?.cancel();
+    _timer = null; // a cancelled timer left here would block every later one
     _uid = uid;
     _prefs = prefs;
     _outbox
@@ -114,6 +122,7 @@ class TraktSync extends ChangeNotifier implements UserEditSink {
   /// the next connection starts with a fresh both-ways merge.
   Future<void> reset() async {
     _timer?.cancel();
+    _timer = null;
     _outbox.clear();
     limits.clear();
     lastSync = null;
@@ -138,8 +147,11 @@ class TraktSync extends ChangeNotifier implements UserEditSink {
     if (i >= 0) {
       final old = _outbox.removeAt(i);
       // Added then removed (or the reverse) before Trakt saw it: nothing
-      // to send. Ratings just take the newest value.
-      if (c != TraktCategory.ratings && old['a'] != add) {
+      // to send. Ratings just take the newest value. An op already being
+      // sent can't be taken back, so the opposite op must still go out.
+      if (c != TraktCategory.ratings &&
+          old['a'] != add &&
+          !_sending.contains(old)) {
         _saveOutbox();
         return;
       }
@@ -299,6 +311,7 @@ class TraktSync extends ChangeNotifier implements UserEditSink {
         groups.putIfAbsent((c, o['a'] as bool), () => []).add(o);
       }
       for (final MapEntry(key: (c, add), value: ops) in groups.entries) {
+        _sending.addAll(ops);
         try {
           final b = await body(ops, add);
           if (b.isNotEmpty) await api.post(_path(c, add), b);
@@ -315,6 +328,7 @@ class TraktSync extends ChangeNotifier implements UserEditSink {
     } catch (_) {
       lastError = 'Could not reach Trakt.';
     } finally {
+      _sending.clear();
       _flushing = false;
       _saveOutbox();
       notifyListeners();
@@ -352,11 +366,18 @@ class TraktSync extends ChangeNotifier implements UserEditSink {
     switch (c) {
       case TraktCategory.history:
         for (final s in await list('/sync/watched/shows')) {
-          final show = await ids.nextcueId(s['show'] as Map<String, dynamic>, movie: false);
+          final showObj = s['show'] as Map<String, dynamic>;
+          final show = await ids.nextcueId(showObj, movie: false);
           if (show == null) continue;
+          final keyOf = await _renumbering(show, (showObj['ids'] as Map?)?['trakt']);
           for (final season in (s['seasons'] as List? ?? const []).cast<Map<String, dynamic>>()) {
             for (final e in (season['episodes'] as List? ?? const []).cast<Map<String, dynamic>>()) {
-              out['$show:${season['number']}:${e['number']}'] = _ms(e['last_watched_at']) ?? 0;
+              final se = '${season['number']}:${e['number']}';
+              // Specials (season 0) are folded out of NextCue's seasons.
+              final key = keyOf != null
+                  ? keyOf(se)
+                  : (season['number'] == 0 ? null : '$show:$se');
+              if (key != null) out[key] = _ms(e['last_watched_at']) ?? 0;
             }
           }
         }
@@ -382,6 +403,24 @@ class TraktSync extends ChangeNotifier implements UserEditSink {
         }
     }
     return out;
+  }
+
+  /// Trakt `"season:number"` -> NextCue episode id for [show], via TVDB
+  /// episode ids; null when either side can't say (then Trakt's numbers
+  /// are used as they are).
+  Future<String? Function(String)?> _renumbering(String show, Object? traktId) async {
+    final keys = episodeKeys;
+    if (keys == null || traktId is! int) return null;
+    try {
+      final (theirs, ours) = await (ids.traktNumbering(traktId), keys(show)).wait;
+      if (theirs.isEmpty || ours.isEmpty) return null;
+      return (se) {
+        final tvdb = theirs[se];
+        return tvdb == null ? null : ours[tvdb];
+      };
+    } catch (_) {
+      return null;
+    }
   }
 
   /// What NextCue has for [c], in the same form as [remote].
@@ -473,7 +512,10 @@ class TraktSync extends ChangeNotifier implements UserEditSink {
   /// Merges one category. [first] = the first sync of this connection.
   Future<void> _merge(TraktCategory c, Map<String, int> remote, bool first) async {
     final p = _prefs!;
-    final snapKey = _k('snap.${c.name}');
+    // History keys were Trakt's numbering before they were translated to
+    // NextCue's; a new snapshot name starts that comparison clean instead
+    // of reading old keys as removals.
+    final snapKey = _k(c == TraktCategory.history ? 'snap.history.v2' : 'snap.${c.name}');
     final previous = (jsonDecode(p.getString(snapKey) ?? '{}') as Map<String, dynamic>)
         .map((k, v) => MapEntry(k, v as int));
     final pendingKeys = {
