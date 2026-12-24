@@ -40,10 +40,10 @@ void main() {
     expect(find.text('NOT STARTED'), findsOneWidget);
   });
 
-  test('Design tokens: Bingely red rebrand + measured surfaces', () {
-    // Accent rebranded to Bingely red; every other token stays the
-    // measured TV Time value.
-    expect(AppColors.accent, const Color(0xFFE60000));
+  test('Design tokens: NextCue purple accent + measured surfaces', () {
+    // Accent defaults to the logo's purple (user-selectable in Settings);
+    // every other token stays the measured TV Time value.
+    expect(AppColors.accent, AccentChoice.purple.base);
     expect(AppColors.accentInk, const Color(0xFFFFFFFF));
     expect(AppColors.bgPrimary, const Color(0xFF000000));
     expect(AppColors.surface, const Color(0xFF202020));

@@ -283,6 +283,21 @@ class MockRepository implements ContentRepository {
   }
 
   @override
+  Future<List<MediaTitle>> moviesForYou() => trending(MediaKind.movie);
+
+  @override
+  Future<List<MediaTitle>> popularIn(MediaKind kind, List<String> genres) =>
+      trending(kind);
+
+  @override
+  Future<List<MediaTitle>> similar(String titleId, {int limit = 8}) async =>
+      (await trending(
+              titleId.startsWith('movie') ? MediaKind.movie : MediaKind.show))
+          .where((t) => t.id != titleId)
+          .take(limit)
+          .toList();
+
+  @override
   Future<List<MediaTitle>> topForYou() async {
     await Future<void>.delayed(_delay);
     const names = [

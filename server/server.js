@@ -35,6 +35,9 @@ const { verificationEmail, resetEmail } = require('./email');
 const { traktBroker, TraktError, parseKey } = require('./trakt');
 const { animeMap } = require('./anime');
 const { passwordProblems } = require('./web/password-rules');
+const { cleanProfile, profileStore, uploadLimiter } = require('./profile');
+const { appealStore } = require('./appeals');
+const moderation = require('./moderation');
 
 /** A secret by name: systemd credential file, else env var (dev). */
 function secret(name) {
@@ -59,6 +62,18 @@ if (!tvdbKey) {
 const tvdb = tvdbClient(tvdbKey);
 const store = openStore(DB_FILE);
 const anime = animeMap(store.db);
+const profiles = profileStore(store.db,
+  path.join(process.env.STATE_DIRECTORY || '.', 'avatars'));
+const avatarUploads = uploadLimiter();
+const appeals = appealStore(store.db, path.join(process.env.STATE_DIRECTORY || '.', 'appeals'));
+// From /etc/nextcue/api.env (Firebase uids, comma-separated): who reviews
+// appealed pictures, and test accounts that skip the upload limit (admins
+// do too).
+const uids = (v) => new Set(String(v || '').split(',').map((u) => u.trim()).filter(Boolean));
+const ADMIN_UIDS = uids(process.env.ADMIN_UIDS);
+const TESTER_UIDS = uids(process.env.TESTER_UIDS);
+const isAdmin = (t) => ADMIN_UIDS.has(t.uid);
+const isTester = (t) => isAdmin(t) || TESTER_UIDS.has(t.uid);
 
 // Firebase: verifying ID tokens needs only the project id; marking an
 // email verified needs the project's service account.
@@ -142,6 +157,12 @@ async function tvdbRoute(url, res) {
   if (!job) {
     job = tvdb.get(key).finally(() => inFlight.delete(key));
     inFlight.set(key, job);
+  }
+  if (cached) {
+    // Expired copy: answer now, refresh behind it (stale-while-revalidate).
+    job.then((r) => { if (r.status === 200) store.put(key, r.body, ttlFor(tvdbPath)); })
+      .catch((e) => console.error('tvdb refresh', key, e.message));
+    return send(res, 200, cached.body, { 'X-Cache': 'STALE', 'Cache-Control': 'public, max-age=60' });
   }
   try {
     const r = await job;
@@ -284,9 +305,138 @@ async function resetPassword(req, res) {
 
 // --- Trakt -----------------------------------------------------------------
 
+const DEMO_EMAIL = 'demo@nextcue.app';
+
+// --- profiles -------------------------------------------------------------
+
+async function readBytes(req, max) {
+  const parts = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > max) throw new HttpError(413, 'That picture is too large.');
+    parts.push(chunk);
+  }
+  return Buffer.concat(parts);
+}
+
+async function profileRoute(req, res, url) {
+  const token = await caller(req);
+  const { uid, email } = token;
+  const route = `${req.method} ${url.pathname}`;
+  const profile = () => ({ ...profiles.get(uid), appeal: appeals.statusFor(uid), admin: isAdmin(token) });
+  if (route === 'GET /profile') return send(res, 200, profile(), { 'Cache-Control': 'no-store' });
+  if (route === 'DELETE /profile') {
+    profiles.erase(uid);
+    appeals.erase(uid);
+    return send(res, 200, { erased: true });
+  }
+  // The shared demo account is for looking around, not for publishing.
+  if (String(email || '').toLowerCase() === DEMO_EMAIL) {
+    throw new HttpError(403, 'The demo profile can’t be edited.');
+  }
+  if (route === 'PUT /profile') {
+    let fields;
+    try { fields = cleanProfile(await readJson(req)); } catch (e) {
+      if (e.status) throw new HttpError(e.status, e.message);
+      throw e;
+    }
+    profiles.update(uid, fields);
+    return send(res, 200, profile());
+  }
+  if (route === 'DELETE /profile/avatar') {
+    profiles.setAvatar(uid, null);
+    return send(res, 200, profile());
+  }
+  if (route === 'POST /profile/avatar/appeal') {
+    const { token: held } = await readJson(req);
+    if (!appeals.appeal(uid, String(held || ''))) {
+      throw new HttpError(410, 'That picture is no longer available. Upload it again to appeal.');
+    }
+    console.log('avatar appealed');
+    return send(res, 200, profile());
+  }
+  if (route === 'POST /profile/avatar') {
+    if (!isTester(token) && !avatarUploads(uid)) {
+      throw new HttpError(429, 'Too many new pictures. Try again in an hour.');
+    }
+    const raw = await readBytes(req, 1_000_000);
+    const sharp = require('sharp');
+    let png;
+    try {
+      // Decode (any common format), honour EXIF rotation, cap the size.
+      png = await sharp(raw, { limitInputPixels: 40_000_000 })
+        .rotate().resize(512, 512, { fit: 'inside', withoutEnlargement: true })
+        .flatten({ background: '#000' }).png().toBuffer();
+    } catch {
+      throw new HttpError(400, 'That file isn’t a picture we can read.');
+    }
+    let result;
+    try {
+      result = await moderation.review(png);
+    } catch (e) {
+      console.error('moderation', e.message);
+      throw new HttpError(503, 'Picture review is unavailable right now. Try again later.');
+    }
+    if (!result.ok) {
+      console.log('avatar rejected', result.reason);
+      // Kept for an hour, so the user can ask for a manual review.
+      const review = await sharp(png).webp({ quality: 85 }).toBuffer();
+      const appealToken = appeals.hold(uid, email, result.reason, result.scores, review);
+      return send(res, 422, { error: result.message, reason: result.reason, appealToken });
+    }
+    // Re-encoded here too: strips metadata (GPS, camera) whatever the app sent.
+    const webp = await sharp(png).resize(256, 256, { fit: 'cover' })
+      .webp({ quality: 80, effort: 5 }).toBuffer();
+    profiles.setAvatar(uid, webp);
+    return send(res, 200, profile());
+  }
+  throw new HttpError(404, 'Not found.');
+}
+
+/** The picture-review dashboard (admins only). */
+async function adminRoute(req, res, url) {
+  const token = await caller(req);
+  if (!isAdmin(token)) throw new HttpError(403, 'Not allowed.');
+  if (req.method === 'GET' && url.pathname === '/admin/appeals') {
+    return send(res, 200, { appeals: appeals.pending() }, { 'Cache-Control': 'no-store' });
+  }
+  const m = /^\/admin\/appeals\/([a-f0-9]{24})$/.exec(url.pathname);
+  if (req.method === 'POST' && m) {
+    const { approve } = await readJson(req);
+    const d = appeals.decide(m[1], approve === true);
+    if (!d) throw new HttpError(404, 'Already decided.');
+    if (d.webp) {
+      const sharp = require('sharp');
+      profiles.setAvatar(d.uid, await sharp(d.webp).resize(256, 256, { fit: 'cover' })
+        .webp({ quality: 80, effort: 5 }).toBuffer());
+    }
+    console.log('appeal decided', approve === true ? 'approved' : 'rejected');
+    return send(res, 200, { appeals: appeals.pending() });
+  }
+  throw new HttpError(404, 'Not found.');
+}
+
+function avatarRoute(res, uid) {
+  const file = profiles.avatarFile(uid);
+  if (!file) return send(res, 404, { error: 'No picture.' });
+  res.writeHead(200, {
+    'Content-Type': 'image/webp',
+    'Access-Control-Allow-Origin': '*',
+    // URLs carry ?v=<upload time>, so a copy never goes stale.
+    'Cache-Control': 'public, max-age=31536000, immutable',
+  });
+  fs.createReadStream(file).pipe(res);
+}
+
 async function traktRoute(req, res, url) {
   if (!trakt) throw new HttpError(503, 'Trakt is not set up on the server.');
-  const { uid } = await caller(req);
+  const { uid, email } = await caller(req);
+  // The shared demo account is for looking around; it never links a real
+  // Trakt account (anyone with the published password could use it).
+  if (String(email || '').toLowerCase() === DEMO_EMAIL) {
+    throw new HttpError(403, 'Trakt is not available on the demo account.');
+  }
   const route = `${req.method} ${url.pathname}`;
   if (route === 'POST /trakt/connect') return send(res, 200, await trakt.connect(uid, await readJson(req)));
   if (route === 'POST /trakt/device/start') return send(res, 200, await trakt.deviceStart());
@@ -308,7 +458,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.method === 'OPTIONS') {
       return send(res, 204, '', {
-        'Access-Control-Allow-Methods': 'GET, POST',
+        'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE',
         'Access-Control-Allow-Headers': 'Authorization, Content-Type',
         'Access-Control-Max-Age': '86400',
       });
@@ -320,6 +470,10 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/auth/reset-check') return await resetCheck(req, res);
     if (req.method === 'POST' && url.pathname === '/auth/reset-password') return await resetPassword(req, res);
     if (url.pathname.startsWith('/trakt/')) return await traktRoute(req, res, url);
+    if (url.pathname === '/profile' || url.pathname.startsWith('/profile/')) return await profileRoute(req, res, url);
+    if (url.pathname.startsWith('/admin/')) return await adminRoute(req, res, url);
+    const avatar = /^\/avatars\/([A-Za-z0-9_-]{1,128})\.webp$/.exec(url.pathname);
+    if (req.method === 'GET' && avatar) return avatarRoute(res, avatar[1]);
     const map = /^\/map\/anilist\/(\d{1,9})$/.exec(url.pathname);
     if (req.method === 'GET' && map) {
       // Public: read-only public data; on-device accounts track anime too.
@@ -346,7 +500,7 @@ async function upkeep() {
   try {
     const r = await checkImages(store, async (u) =>
       (await fetch(u, { method: 'HEAD', signal: AbortSignal.timeout(10_000) })).status);
-    const purged = store.purge(Date.now());
+    const purged = store.purge(Date.now()) + appeals.purge();
     try {
       const n = await anime.refresh();
       if (n) console.log('anime map refreshed', n);

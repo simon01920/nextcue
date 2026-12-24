@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'package:http/http.dart' as http;
 
 import 'api_cache.dart';
@@ -24,6 +26,13 @@ class TraktLimitException extends TraktException {
 
 /// A current access token, or null when Trakt isn't connected. [refresh]
 /// asks the NextCue server again instead of using the token in memory.
+/// The Trakt account already has as many connected apps as a free account
+/// allows; the user must disconnect one or get Trakt VIP.
+class TraktAppLimitException extends TraktException {
+  TraktAppLimitException()
+      : super(420, 'Your Trakt account has reached its limit of connected apps.');
+}
+
 typedef TraktTokenSource = Future<String?> Function({bool refresh});
 
 /// Thin api.trakt.tv client (docs/TRAKT_PLAN.md section 8). Devices call
@@ -113,6 +122,9 @@ class TraktApi {
               'Content-Type': 'application/json',
               'trakt-api-version': '2',
               'trakt-api-key': clientId,
+              // Trakt's Cloudflare blocks Dart's default agent; browsers
+              // send their own and refuse to let pages set one.
+              if (!kIsWeb) 'User-Agent': 'NextCue/1.0 (+https://nextcue.cc)',
               if (bearer != null) 'Authorization': 'Bearer $bearer',
             });
           if (body != null) req.body = jsonEncode(body);

@@ -497,7 +497,7 @@ class WatchedEpisodeRow extends StatelessWidget {
                   key: ValueKey('unwatch-$episodeId'),
                   tooltip: 'Mark as not watched',
                   onPressed: () => _unwatch(context),
-                  icon: const Icon(Icons.check_circle,
+                  icon: Icon(Icons.check_circle,
                       color: AppColors.accent, size: 30),
                 ),
               ],

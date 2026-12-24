@@ -74,8 +74,10 @@ class ApiCache {
     required Duration ttl,
     required Future<String> Function() fetch,
     Duration maxStale = defaultMaxStale,
+    Duration? staleWhileRevalidate,
   }) {
     final now = _clock();
+    final swr = staleWhileRevalidate;
 
     // Tier 1: memory.
     final mem = _mem[key];
@@ -102,6 +104,23 @@ class ApiCache {
       }
     } catch (_) {
       // Corrupt entry — treat as miss.
+    }
+
+    // Recently expired: answer instantly with the old copy and refresh in
+    // the background, so screens never wait on the network for data they
+    // already have.
+    if (swr != null) {
+      final old = _stale(key, hash, now, ttl + swr);
+      if (old != null) {
+        if (!_inFlight.containsKey(key)) {
+          final refresh = fetch().then((body) => _put(key, body),
+              onError: (Object _) {}).whenComplete(() {
+            _inFlight.remove(key);
+          });
+          _inFlight[key] = refresh.then((_) => old);
+        }
+        return Future.value(old);
+      }
     }
 
     // Coalesce concurrent identical fetches.

@@ -274,6 +274,11 @@ void main() {
         'crashing', (tester) async {
       await tester.pumpWidget(_host(const ExploreScreen(tab: 'groups')));
       await tester.pump(const Duration(milliseconds: 400));
+      await tester.scrollUntilVisible(find.text('BROWSE ALL SHOWS'), 200,
+          scrollable: find
+              .byWidgetPredicate((w) =>
+                  w is Scrollable && w.axisDirection == AxisDirection.down)
+              .first);
       expect(find.text('BROWSE ALL SHOWS'), findsOneWidget);
     });
   });
@@ -326,10 +331,10 @@ void main() {
 
     test('brand colours stay identical across themes', () {
       AppColors.applyBrightness(Brightness.light);
-      const lightAccent = AppColors.accent;
+      final lightAccent = AppColors.accent;
       AppColors.applyBrightness(Brightness.dark);
       expect(AppColors.accent, lightAccent);
-      expect(AppColors.accent, const Color(0xFFE60000));
+      expect(AppColors.accent, AccentChoice.purple.base, reason: 'NextCue purple by default');
     });
 
     testWidgets('screens render in light theme without exceptions',

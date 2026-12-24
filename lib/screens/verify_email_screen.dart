@@ -209,7 +209,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                     const SizedBox(height: AppSpacing.lg),
                   ],
                   _busy
-                      ? const Center(
+                      ? Center(
                           child: SizedBox(
                               width: 28,
                               height: 28,

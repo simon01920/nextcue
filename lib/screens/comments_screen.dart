@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 
 import '../data/repository.dart';
 import '../models/models.dart';
+import '../services/auth_service.dart';
+import '../services/demo_seed.dart' show demoEmail;
 import '../services/trakt_api.dart';
 import '../services/trakt_auth.dart';
 import '../theme/tokens.dart';
@@ -30,6 +32,20 @@ bool isReview(String text) => commentWords(text) >= 200;
 /// offers the Settings connect row and returns false.
 Future<bool> ensureTraktConnected(BuildContext context) async {
   final trakt = context.read<TraktAuth>();
+  String? email;
+  try {
+    email = context.read<AuthController>().account?.email;
+  } on ProviderNotFoundException {
+    email = null; // screens hosted without sign-in (tests, previews)
+  }
+  if (email == demoEmail) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(
+          content: Text('Commenting needs your own account. The demo '
+              'account is for looking around.')));
+    return false;
+  }
   if (trakt.connected) return true;
   final go = await showDialog<bool>(
     context: context,
@@ -241,7 +257,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
               tooltip: 'Write a comment',
               onPressed: _write,
               shape: const CircleBorder(),
-              child: const Icon(Icons.edit, color: AppColors.accentInk),
+              child: Icon(Icons.edit, color: AppColors.accentInk),
             )
           : null,
       body: Column(
@@ -276,7 +292,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
                   );
                 }
                 if (!snap.hasData) {
-                  return const Center(
+                  return Center(
                       child:
                           CircularProgressIndicator(color: AppColors.accent));
                 }
@@ -463,8 +479,8 @@ class _CommentCardState extends State<CommentCard> {
                       child: Text("Replies couldn't load.",
                           style: AppTextStyles.subtitle))
                   : !snap.hasData
-                  ? const Padding(
-                      padding: EdgeInsets.all(AppSpacing.md),
+                  ? Padding(
+                      padding: const EdgeInsets.all(AppSpacing.md),
                       child: LinearProgressIndicator(color: AppColors.accent))
                   : Padding(
                       padding: const EdgeInsets.only(

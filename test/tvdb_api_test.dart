@@ -42,7 +42,8 @@ void main() {
     test('search is short-lived, artwork long-lived', () {
       expect(TvdbApi.ttlFor('/search'), const Duration(hours: 12));
       expect(TvdbApi.ttlFor('/series/filter'), const Duration(hours: 6));
-      expect(TvdbApi.ttlFor('/series/1/artworks'), const Duration(days: 7));
+      expect(TvdbApi.ttlFor('/series/1/artworks'), const Duration(days: 30));
+      expect(TvdbApi.ttlFor('/search/remoteid/tt1'), const Duration(days: 90));
       expect(TvdbApi.ttlFor('/series/1/extended'), const Duration(hours: 24));
     });
   });

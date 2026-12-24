@@ -48,7 +48,7 @@ class _DecideScreenState extends State<DecideScreen> {
           future: _future,
           builder: (context, snap) {
             if (!snap.hasData) {
-              return const Center(
+              return Center(
                 child: SizedBox(
                   width: 32,
                   height: 32,
@@ -465,7 +465,7 @@ class _WheelPainter extends CustomPainter {
     this.glow = 0,
   });
 
-  static const _reds = [AppColors.accent, Color(0xFF8F0008)];
+  static List<Color> get _reds => [AppColors.accent, const Color(0xFF8F0008)];
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -796,7 +796,7 @@ class _ReelDeciderState extends State<_ReelDecider> {
                         decoration: ShapeDecoration(
                           shape: ContinuousRectangleBorder(
                             borderRadius: BorderRadius.circular(28),
-                            side: const BorderSide(
+                            side: BorderSide(
                                 color: AppColors.accentAlt, width: 2),
                           ),
                           shadows: [

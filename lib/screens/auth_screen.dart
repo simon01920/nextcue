@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../services/auth_service.dart';
@@ -9,8 +10,7 @@ import '../widgets/brand.dart';
 import '../widgets/common.dart';
 
 /// Login / Register in the Bingely design language (dark surface, red
-/// accent, Figtree). First registration with a claimed email attaches the
-/// seeded profile.
+/// accent, Figtree).
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
   @override
@@ -46,6 +46,8 @@ class _AuthScreenState extends State<AuthScreen> {
       } else {
         await auth.login(_email.text, _password.text);
       }
+      // Save exactly what was accepted to the browser's password manager.
+      TextInput.finishAutofillContext();
       // Router redirect takes over on success.
     } on AuthException catch (e) {
       setState(() => _error = e.message);
@@ -140,7 +142,9 @@ class _AuthScreenState extends State<AuthScreen> {
           padding: const EdgeInsets.all(AppSpacing.xl),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
-            child: Column(
+            // One autofill group, so password managers fill and save the
+            // email + password pair the app actually sends.
+            child: AutofillGroup(child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -167,6 +171,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     controller: _name,
                     hint: 'Display name',
                     icon: Icons.person_outline,
+                    autofillHints: const [AutofillHints.name],
                   ),
                   const SizedBox(height: AppSpacing.md),
                 ],
@@ -175,6 +180,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   hint: 'Email',
                   icon: Icons.mail_outline,
                   keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.email, AutofillHints.username],
                 ),
                 const SizedBox(height: AppSpacing.md),
                 _Field(
@@ -182,6 +188,9 @@ class _AuthScreenState extends State<AuthScreen> {
                   hint: 'Password',
                   icon: Icons.lock_outline,
                   obscure: true,
+                  autofillHints: [
+                    _register ? AutofillHints.newPassword : AutofillHints.password
+                  ],
                   onSubmitted: (_) => _submit(),
                 ),
                 if (_register)
@@ -223,7 +232,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 ],
                 const SizedBox(height: AppSpacing.xl),
                 _busy
-                    ? const Center(
+                    ? Center(
                       child: SizedBox(
                         width: 28,
                         height: 28,
@@ -329,7 +338,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   ),
                 ),
               ],
-            ),
+            )),
           ),
         ),
       ),
@@ -376,13 +385,14 @@ class _Tabs extends StatelessWidget {
   }
 }
 
-class _Field extends StatelessWidget {
+class _Field extends StatefulWidget {
   final TextEditingController controller;
   final String hint;
   final IconData icon;
   final bool obscure;
   final TextInputType? keyboardType;
   final ValueChanged<String>? onSubmitted;
+  final Iterable<String>? autofillHints;
   const _Field({
     required this.controller,
     required this.hint,
@@ -390,10 +400,19 @@ class _Field extends StatelessWidget {
     this.obscure = false,
     this.keyboardType,
     this.onSubmitted,
+    this.autofillHints,
   });
 
   @override
+  State<_Field> createState() => _FieldState();
+}
+
+class _FieldState extends State<_Field> {
+  bool _shown = false;
+
+  @override
   Widget build(BuildContext context) {
+    final w = widget;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
       decoration: BoxDecoration(
@@ -402,25 +421,35 @@ class _Field extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(icon, size: 20, color: AppColors.textMuted),
+          Icon(w.icon, size: 20, color: AppColors.textMuted),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: TextField(
-              controller: controller,
-              obscureText: obscure,
-              keyboardType: keyboardType,
-              onSubmitted: onSubmitted,
+              controller: w.controller,
+              obscureText: w.obscure && !_shown,
+              keyboardType: w.keyboardType,
+              onSubmitted: w.onSubmitted,
+              autofillHints: w.autofillHints,
+              autocorrect: !w.obscure,
+              enableSuggestions: !w.obscure,
               style: AppTextStyles.body,
               cursorColor: AppColors.accent,
               decoration: InputDecoration(
                 border: InputBorder.none,
-                hintText: hint,
+                hintText: w.hint,
                 hintStyle: AppTextStyles.body.copyWith(
                   color: AppColors.textMuted,
                 ),
               ),
             ),
           ),
+          if (w.obscure)
+            IconButton(
+              tooltip: _shown ? 'Hide password' : 'Show password',
+              icon: Icon(_shown ? Icons.visibility_off : Icons.visibility,
+                  size: 20, color: AppColors.textMuted),
+              onPressed: () => setState(() => _shown = !_shown),
+            ),
         ],
       ),
     );

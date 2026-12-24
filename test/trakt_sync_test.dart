@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +21,7 @@ class FakeTrakt {
   List<Map<String, dynamic>> ratings = [];
   List<Map<String, dynamic>> watchlist = [];
   String? limitPath; // writes to this path answer 420
+  Future<void>? watchlistGate; // holds the watchlist answer until completed
   final writes = <(String, Map<String, dynamic>)>[];
 
   http.Client get client => MockClient((req) async {
@@ -29,6 +31,7 @@ class FakeTrakt {
           writes.add((p, jsonDecode(req.body) as Map<String, dynamic>));
           return http.Response('{}', 201);
         }
+        if (p == '/sync/watchlist') await watchlistGate;
         final Object body = switch (p) {
           '/sync/last_activities' => {'all': activity},
           '/sync/watched/shows' => watchedShows,
@@ -159,6 +162,31 @@ void main() {
     expect(sync.pending, 0);
   });
 
+  test('switching accounts mid-pull: the old Trakt lists stay out of the new one',
+      () async {
+    await setUpSync();
+    trakt.watchlist = [
+      {
+        'type': 'show',
+        'show': {
+          'ids': {'tvdb': 3}
+        }
+      }
+    ];
+    final gate = Completer<void>();
+    trakt.watchlistGate = gate.future;
+    final pulling = sync.pull();
+    await Future<void>.delayed(Duration.zero);
+    // Log out of 'u' and register 'new' while Trakt is still answering.
+    sync.unbind();
+    await state.bind('new');
+    sync.bind('new', await SharedPreferences.getInstance());
+    gate.complete();
+    await pulling;
+    expect(state.statusOf('series-3'), isNull);
+    expect(state.idsWithStatus(TrackStatus.planToWatch), isEmpty);
+  });
+
   test('later pulls: what was removed on Trakt is removed here', () async {
     await setUpSync();
     trakt.watchedShows = [
@@ -259,6 +287,18 @@ void main() {
     }
     expect(laptop.isWatched('series-1:1:1'), isTrue);
     expect(seen, isEmpty);
+  });
+  test('auto-sync off: edits wait until Sync now, which sends them', () async {
+    await setUpSync();
+    await sync.setAutoSync(false);
+    state.setWatched('series-1:1:1', true);
+    expect(sync.pending, 1);
+    await sync.flush(); // what the app does on pause
+    await sync.pull(); // what the 15-minute timer does
+    expect(trakt.writes, isEmpty);
+    await sync.pull(force: true); // Sync now
+    expect(trakt.writes.map((w) => w.$1), contains('/sync/history'));
+    expect(sync.pending, 0);
   });
 }
 

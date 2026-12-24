@@ -8,9 +8,10 @@ const DAY = 24 * 60 * 60 * 1000;
 
 /** How long each TVDB endpoint stays fresh (same classes as the app). */
 function ttlFor(path) {
+  if (path.startsWith('/search/remoteid')) return 90 * DAY; // id mappings never change
   if (path.startsWith('/search')) return 12 * 60 * 60 * 1000;
   if (path.includes('/filter')) return 6 * 60 * 60 * 1000;
-  if (path.includes('/artworks')) return 7 * DAY;
+  if (path.includes('/artworks')) return 30 * DAY;
   return DAY;
 }
 

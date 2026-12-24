@@ -94,6 +94,9 @@ abstract class AuthService {
 
   Future<void> changePassword(String current, String next);
 
+  /// Renames the signed-in account.
+  Future<void> updateDisplayName(String name);
+
   /// Deletes the signed-in account's login. Call [reauthenticate] first.
   Future<void> deleteAccount();
 }
@@ -236,6 +239,17 @@ class LocalAuthService extends AuthService {
     u['salt'] = salt;
     u['hash'] = _hash(next, salt);
     await p.setString(_usersKey, jsonEncode(users));
+  }
+
+  @override
+  Future<void> updateDisplayName(String name) async {
+    final p = await SharedPreferences.getInstance();
+    final users = await _users(p);
+    final email = await _sessionEmail();
+    (users[email] as Map<String, dynamic>)['name'] = name;
+    await p.setString(_usersKey, jsonEncode(users));
+    final session = jsonDecode(p.getString(_sessionKey)!) as Map<String, dynamic>;
+    await p.setString(_sessionKey, jsonEncode({...session, 'name': name}));
   }
 
   @override
@@ -574,6 +588,10 @@ class FirebaseAuthService extends AuthService {
   }
 
   @override
+  Future<void> updateDisplayName(String name) =>
+      _guard('Changing the name', () => _user.updateDisplayName(name));
+
+  @override
   Future<void> deleteAccount() => _guard('Deleting the account', () => _user.delete());
 
   /// The NextCue API server emails a link to its reset page on nextcue.cc
@@ -651,18 +669,6 @@ class AuthController extends ChangeNotifier {
   bool get loggedIn => _account != null;
   bool get restored => _restored;
 
-  /// Emails whose first registration claims the seeded demo profile; set at
-  /// build time with --dart-define=CLAIMED_EMAILS=a@x.com,b@y.com (see .env.example).
-  static final claimedEmails =
-      const String.fromEnvironment('CLAIMED_EMAILS')
-          .split(',')
-          .map((e) => e.trim().toLowerCase())
-          .where((e) => e.isNotEmpty)
-          .toSet();
-
-  bool get isSeededProfile =>
-      _account != null && claimedEmails.contains(_account!.email.toLowerCase());
-
   Future<void> restore() async {
     _account = await service.restore();
     _restored = true;
@@ -736,6 +742,26 @@ class AuthController extends ChangeNotifier {
       throw AuthException('Password needs: ${problems.join(', ').toLowerCase()}.');
     }
     await service.changePassword(current, next);
+  }
+
+  /// Renames the account (1-40 characters).
+  Future<void> updateDisplayName(String name) async {
+    final a = _account!;
+    final n = name.trim();
+    if (n.isEmpty || n.length > 40) {
+      throw AuthException('Names are 1 to 40 characters.');
+    }
+    if (a.email == demoEmail) {
+      throw AuthException('The demo profile can’t be edited.');
+    }
+    await service.updateDisplayName(n);
+    _account = Account(
+        uid: a.uid,
+        email: a.email,
+        displayName: n,
+        emailVerified: a.emailVerified,
+        hasPassword: a.hasPassword);
+    notifyListeners();
   }
 
   /// Permanently deletes the account and everything it stored.

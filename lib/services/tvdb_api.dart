@@ -20,14 +20,15 @@ class TvdbApi {
       limiter =
           limiter ??
           RateLimiter(
-            maxRequests: 60,
+            maxRequests: 400,
             per: const Duration(minutes: 1),
-            maxConcurrent: 6,
+            maxConcurrent: 10,
           );
 
-  /// TVDB publishes no hard per-key limit but throttles bursts with 429s,
-  /// and the key is shared by every install, so each device keeps to a
-  /// modest budget and backs off fully after a 429.
+  /// Requests go to our own API (which caches TVDB and holds the key), so
+  /// the budget only has to stay under its nginx limit (10 r/s per IP,
+  /// burst 40). The old 60/min queued whole screens behind each other:
+  /// a taste quiz or a tape could wait 40 s. Backs off fully after a 429.
   final RateLimiter limiter;
 
   static const String server = String.fromEnvironment(
@@ -48,9 +49,11 @@ class TvdbApi {
   /// How long each endpoint class stays fresh. Artwork and episode lists
   /// change rarely; trending shifts through the day.
   static Duration ttlFor(String path) {
+    // An IMDb -> TVDB id mapping never changes.
+    if (path.startsWith('/search/remoteid')) return const Duration(days: 90);
     if (path.startsWith('/search')) return const Duration(hours: 12);
     if (path.contains('/filter')) return const Duration(hours: 6);
-    if (path.contains('/artworks')) return const Duration(days: 7);
+    if (path.contains('/artworks')) return const Duration(days: 30);
     return const Duration(hours: 24);
   }
 
@@ -66,6 +69,7 @@ class TvdbApi {
     final body = await cache.through(
       key: uri.toString(),
       ttl: ttlFor(path),
+      staleWhileRevalidate: ttlFor(path),
       fetch: () => _fetchRaw(path, uri),
     );
     return jsonDecode(body) as Map<String, dynamic>;

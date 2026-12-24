@@ -7,6 +7,7 @@ import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/tokens.dart';
 import 'poster.dart';
+import 'remove_titles.dart';
 
 /// Long-press action sheet for any tracked title (grid tile or list row).
 ///
@@ -28,6 +29,7 @@ Future<void> showTitleActions(
       title: title,
       upNext: upNext,
       appState: appState,
+      host: context,
     ),
   );
 }
@@ -36,10 +38,15 @@ class _TitleActionsSheet extends StatelessWidget {
   final MediaTitle title;
   final EpisodeRef? upNext;
   final AppState appState;
+
+  /// The screen that opened the sheet: dialogs open there, after the
+  /// sheet is gone.
+  final BuildContext host;
   const _TitleActionsSheet({
     required this.title,
     required this.upNext,
     required this.appState,
+    required this.host,
   });
 
   /// Every aired episode id of the title, used by the bulk actions.
@@ -143,7 +150,7 @@ class _TitleActionsSheet extends StatelessWidget {
                   Icons.delete_outline,
                   'Remove from my lists',
                   iconColor: AppColors.error,
-                  onTap: () => appState.setStatus(title.id, null),
+                  onTap: () => confirmRemoveTitles(host, [title.id]),
                 ),
               const SizedBox(height: AppSpacing.sm),
             ],

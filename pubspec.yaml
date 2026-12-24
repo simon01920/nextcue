@@ -24,6 +24,9 @@ dependencies:
   google_sign_in: ^7.2.0
   url_launcher: ^6.3.3
   flutter_web_auth_2: ^5.1.0
+  image_picker: ^1.2.4
+  flutter_image_compress: ^2.5.1
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:
@@ -41,6 +44,7 @@ flutter:
     - assets/icons/
     - assets/brand/icon.png
     - assets/brand/mark.png
+    - assets/brand/trakt.svg
     - assets/animations/
     - assets/plates/
     - assets/plates/shelf/

@@ -1,3 +1,4 @@
+import 'rate_limiter.dart';
 import 'trakt_api.dart';
 import 'tvdb_api.dart';
 
@@ -62,6 +63,20 @@ class TraktIds {
   /// The NextCue title id for a Trakt show or movie object (`{ids: {...}}`),
   /// or null when TVDB doesn't know it. Shows carry `ids.tvdb`; movies often
   /// don't, so their IMDb id is looked up at TVDB.
+  /// IMDb -> TVDB lookup that waits out the shared TVDB budget instead of
+  /// failing: a sync with hundreds of movies needs hundreds of lookups, and
+  /// one rate-limit error used to abort the whole sync.
+  Future<List<Map<String, dynamic>>> _remote(String imdb) async {
+    for (var attempt = 0;; attempt++) {
+      try {
+        return await tvdb.searchRemoteId(imdb);
+      } on RateLimitedException catch (e) {
+        if (attempt >= 20) rethrow;
+        await Future<void>.delayed(e.retryIn);
+      }
+    }
+  }
+
   Future<String?> nextcueId(Map<String, dynamic> item,
       {required bool movie}) async {
     final ids = item['ids'] as Map<String, dynamic>? ?? const {};
@@ -69,7 +84,7 @@ class TraktIds {
     if (tvdbId is int) return '${movie ? 'movie' : 'series'}-$tvdbId';
     final imdb = ids['imdb'];
     if (imdb is! String || imdb.isEmpty) return null;
-    for (final row in await tvdb.searchRemoteId(imdb)) {
+    for (final row in await _remote(imdb)) {
       final hit = row[movie ? 'movie' : 'series'] as Map<String, dynamic>?;
       final id = hit?['id'];
       if (id is int) return '${movie ? 'movie' : 'series'}-$id';

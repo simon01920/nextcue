@@ -256,7 +256,7 @@ class _PopcornMark extends StatelessWidget {
           const Icon(Icons.local_movies, size: 54, color: AppColors.love),
           const Positioned(
               top: 6, left: 20, child: _Spark(AppColors.link)),
-          const Positioned(
+          Positioned(
               bottom: 14, right: 12, child: _Spark(AppColors.accent)),
           const Positioned(top: 30, right: 4, child: _Spark(AppColors.love)),
         ],
@@ -308,7 +308,7 @@ class WatchProgressBar extends StatelessWidget {
         children: [
           Expanded(
             flex: (progress * 1000).round().clamp(0, 1000),
-            child: const ColoredBox(color: AppColors.accent),
+            child: ColoredBox(color: AppColors.accent),
           ),
           Expanded(
             flex: 1000 - (progress * 1000).round().clamp(0, 1000),

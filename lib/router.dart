@@ -14,10 +14,19 @@ import 'screens/browse_screen.dart';
 import 'screens/decide_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/profile_screen.dart';
+import 'screens/picture_reviews_screen.dart';
 import 'screens/profile_edit_screen.dart';
 import 'screens/following_screen.dart';
 import 'screens/stats_screen.dart';
 import 'screens/notifications_screen.dart';
+import 'screens/import_guide_screen.dart';
+import 'screens/network_filter_screen.dart';
+import 'screens/services_screen.dart';
+import 'screens/library_screen.dart';
+import 'screens/taste_profile_screen.dart';
+import 'screens/taste_screen.dart';
+import 'services/demo_seed.dart' show demoEmail;
+import 'state/app_state.dart';
 import 'screens/settings_screen.dart';
 import 'screens/title_detail_screen.dart';
 import 'screens/episode_detail_screen.dart';
@@ -30,13 +39,14 @@ import 'models/models.dart';
 /// First launch shows /onboarding; unauthenticated sessions are then
 /// redirected to /login.
 GoRouter buildRouter(AuthController auth,
-    {ValueNotifier<bool>? onboarded}) {
+    {ValueNotifier<bool>? onboarded, AppState? appState}) {
   final shellKey = GlobalKey<NavigatorState>();
   final seen = onboarded ?? ValueNotifier(true);
 
   return GoRouter(
     initialLocation: '/shows/watchlist',
-    refreshListenable: Listenable.merge([auth, seen]),
+    refreshListenable:
+        Listenable.merge([auth, seen, if (appState != null) appState]),
     redirect: (context, state) {
       final onOnboarding = state.uri.path == '/onboarding';
       if (!seen.value) return onOnboarding ? null : '/onboarding';
@@ -47,6 +57,21 @@ GoRouter buildRouter(AuthController auth,
       if (!auth.loggedIn) return onLogin ? null : '/login';
       final onVerify = state.uri.path == '/verify-email';
       if (auth.needsVerification) return onVerify ? null : '/verify-email';
+      // A brand-new account (nothing tracked, cloud copy loaded) gets the
+      // taste quiz once; it can be skipped and retaken from Explore.
+      final onTaste = state.uri.path == '/taste';
+      final s = appState;
+      final a = auth.account;
+      if (s != null &&
+          a != null &&
+          !onTaste &&
+          s.uid == a.uid &&
+          s.cloudReady &&
+          !s.tasteAsked &&
+          s.trackedIds.isEmpty &&
+          a.email != demoEmail) {
+        return '/taste';
+      }
       if (onLogin || onVerify) return '/shows/watchlist';
       return null;
     },
@@ -116,6 +141,11 @@ GoRouter buildRouter(AuthController auth,
         builder: (c, s) => const ProfileEditScreen(),
       ),
       GoRoute(
+        // Admins only: the server refuses everyone else.
+        path: '/admin/reviews',
+        builder: (c, s) => const PictureReviewsScreen(),
+      ),
+      GoRoute(
         path: '/profile/following',
         builder: (c, s) => const FollowingScreen(),
       ),
@@ -139,6 +169,33 @@ GoRouter buildRouter(AuthController auth,
       GoRoute(
         path: '/settings',
         builder: (c, s) => const SettingsScreen(),
+      ),
+      GoRoute(
+        path: '/taste',
+        builder: (c, s) => const TasteScreen(),
+      ),
+      GoRoute(
+        path: '/taste/profile',
+        builder: (c, s) => const TasteProfileScreen(),
+      ),
+      GoRoute(
+        path: '/profile/library/:kind',
+        builder: (c, s) => LibraryScreen(
+            kind: s.pathParameters['kind'] == 'movies'
+                ? MediaKind.movie
+                : MediaKind.show),
+      ),
+      GoRoute(
+        path: '/settings/networks',
+        builder: (c, s) => const NetworkFilterScreen(),
+      ),
+      GoRoute(
+        path: '/settings/import',
+        builder: (c, s) => const ImportGuideScreen(),
+      ),
+      GoRoute(
+        path: '/settings/services',
+        builder: (c, s) => const ServicesScreen(),
       ),
       GoRoute(
         path: '/series/:id',

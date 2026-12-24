@@ -33,6 +33,19 @@ abstract class ContentRepository {
       Future.value(const []);
   Future<List<MediaTitle>> trending(MediaKind kind);
   Future<List<MediaTitle>> topForYou();
+
+  /// Movies picked for this user (taste + Trakt), like [topForYou].
+  Future<List<MediaTitle>> moviesForYou();
+
+  /// Titles like [titleId] (the taste quiz's "more like this"). Empty when
+  /// nothing is known.
+  Future<List<MediaTitle>> similar(String titleId, {int limit = 8}) =>
+      Future.value(const []);
+
+  /// Popular titles in any of [genres] (taste-quiz labels such as "Sci-Fi");
+  /// trending when [genres] is empty or the source can't filter.
+  Future<List<MediaTitle>> popularIn(MediaKind kind, List<String> genres) =>
+      trending(kind);
   Future<List<GroupInfo>> groups();
   Future<GroupInfo> groupById(String id);
   Future<List<Person>> following();

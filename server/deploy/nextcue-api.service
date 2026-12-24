@@ -37,7 +37,8 @@ LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
 UMask=0077
-MemoryMax=384M
+# API ~60 MB + the picture-check worker ~700 MB at peak (see moderation.js).
+MemoryMax=1200M
 
 [Install]
 WantedBy=multi-user.target

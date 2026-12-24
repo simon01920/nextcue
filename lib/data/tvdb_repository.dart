@@ -1,7 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import '../models/models.dart';
 import '../services/anilist_api.dart';
+import '../services/recommender.dart';
 import '../services/trakt_api.dart';
 import '../services/trakt_ids.dart';
 import '../services/tvdb_api.dart';
@@ -117,11 +120,12 @@ class TvdbRepository implements ContentRepository {
   }
 
   MediaTitle _fromFilter(Map<String, dynamic> j, MediaKind kind,
-      {String? name}) {
+      {String? name, List<String> genres = const []}) {
     final id = '${kind == MediaKind.movie ? 'movie' : 'series'}-${j['id']}';
     return MediaTitle(
       id: id,
       kind: kind,
+      genres: genres,
       name: name ?? j['name'] as String? ?? 'Unknown',
       poster: TvdbApi.absoluteImage(j['image'] as String?),
       yearLine: (j['firstAired'] as String? ?? '').split('-').first,
@@ -206,6 +210,7 @@ class TvdbRepository implements ContentRepository {
       starRating: null,
       cast: characters,
       seasons: seasons,
+      network: network,
     );
     _cache[id] = title;
     return title;
@@ -565,6 +570,7 @@ class TvdbRepository implements ContentRepository {
             episode: e,
             daysUntil: days,
             airTime: days == 0 ? 'Today' : null,
+            network: t.network,
             isLatest: true,
           ));
         }
@@ -605,19 +611,205 @@ class TvdbRepository implements ContentRepository {
   }
 
   @override
-  Future<List<MediaTitle>> topForYou() {
-    if (_connected) {
-      return _memoList('topForYou:trakt', () async {
-        try {
-          final list = await _traktTiles(MediaKind.show,
-              '/recommendations/shows', {'limit': '15', 'ignore_collected': 'true'},
-              signedIn: true);
-          if (list.isNotEmpty) return list;
-        } catch (_) {}
-        return _aniTop();
-      });
+  Future<List<MediaTitle>> topForYou() => _forYou(MediaKind.show);
+
+  @override
+  Future<List<MediaTitle>> moviesForYou() => _forYou(MediaKind.movie);
+
+  @override
+  Future<List<MediaTitle>> similar(String titleId, {int limit = 8}) async {
+    final parsed = parseId(titleId);
+    if (_traktIds == null || parsed == null) return const [];
+    final movie = parsed.$1 == MediaKind.movie;
+    final traktId = movie
+        ? await _traktIds
+            .traktMovieId(tvdbId: parsed.$2, imdbId: _cache[titleId]?.imdbId)
+        : await _traktIds.traktShowId(parsed.$2);
+    if (traktId == null) return const [];
+    return _memoList(
+        'similar:$titleId',
+        () => _traktTiles(parsed.$1,
+            '/${movie ? 'movies' : 'shows'}/$traktId/related', {'limit': '$limit'}));
+  }
+
+  /// Taste-quiz genre labels as Trakt genre slugs.
+  static const _traktGenre = {
+    'Sci-Fi': 'science-fiction',
+  };
+
+  @override
+  Future<List<MediaTitle>> popularIn(MediaKind kind, List<String> genres) {
+    if (_traktIds == null || genres.isEmpty) return trending(kind);
+    final slugs = [
+      for (final g in genres) _traktGenre[g] ?? g.toLowerCase(),
+    ]..sort();
+    return _memoList('popularIn:${kind.name}:${slugs.join(',')}', () async {
+      try {
+        final list = await _traktTiles(
+            kind,
+            '/${kind == MediaKind.movie ? 'movies' : 'shows'}/trending',
+            {'limit': '18', 'genres': slugs.join(',')});
+        if (list.length >= 6) return list;
+      } catch (_) {
+        // Fall through to plain trending.
+      }
+      return trending(kind);
+    });
+  }
+
+  /// Personal picks: Trakt's suggestions, "related" lists of the user's
+  /// favourites and trending, ranked by [rank] against the user's taste
+  /// (lib/services/recommender.dart). Without Trakt: AniList trending.
+  Future<List<MediaTitle>> _forYou(MediaKind kind) {
+    if (_traktIds == null) {
+      return kind == MediaKind.show
+          ? _memoList('topForYou', _aniTop)
+          : trending(kind);
     }
-    return _memoList('topForYou', _aniTop);
+    final s = appState;
+    // Re-rank when the inputs change (taste, library size, connection).
+    final key = 'forYou:${kind.name}:$_connected:${s.tasteGenres.join()}:'
+        '${s.tasteSeeds.join()}:${s.tasteDisliked.join()}:'
+        '${s.trackedIds.length}:${s.ratings.length}';
+    return _memoList(key, () async {
+      try {
+        final list = await _recommend(kind);
+        if (list.isNotEmpty) return list;
+      } catch (e) {
+        debugPrint('recommendations failed: $e');
+      }
+      return kind == MediaKind.show ? _aniTop() : trending(kind);
+    });
+  }
+
+  Future<List<MediaTitle>> _recommend(MediaKind kind) async {
+    final movie = kind == MediaKind.movie;
+    final prefix = movie ? 'movie-' : 'series-';
+    final s = appState;
+
+    // Favourites: quiz picks, then titles rated 8+ (of 10), then the shows
+    // with the most watched episodes.
+    final rated = s.ratings.entries
+        .where((e) => !e.key.contains(':') && e.value >= 8)
+        .map((e) => e.key);
+    final mostWatched = s.trackedIds.where((i) => i.startsWith('series-')).toList()
+      ..sort((a, b) => s.watchedCountFor(b).compareTo(s.watchedCountFor(a)));
+    final seeds = <String>{
+      ...s.tasteSeeds,
+      ...rated,
+      ...mostWatched.take(3),
+    }.where((i) => !i.contains('-al-')).take(8).toList();
+    final disliked = {
+      ...s.tasteDisliked,
+      ...s.ratings.entries
+          .where((e) => !e.key.contains(':') && e.value <= 4)
+          .map((e) => e.key),
+    }.take(8).toList();
+
+    Future<Set<String>> genresOf(String id) async {
+      try {
+        return (await titleById(id)).genres.toSet();
+      } catch (_) {
+        return const {};
+      }
+    }
+
+    final taste = TasteModel.build(
+      quizGenres: s.tasteGenres,
+      lovedTitleGenres: await Future.wait(seeds.map(genresOf)),
+      dislikedTitleGenres: await Future.wait(disliked.map(genresOf)),
+    );
+
+    // Candidates by key; Trakt rows kept to turn the winners into tiles.
+    final rows = <String, Map<String, dynamic>>{};
+    final candidates = <RecCandidate>[];
+    String? keyOf(Map<String, dynamic> item) {
+      final ids = item['ids'] as Map? ?? const {};
+      if (ids['tvdb'] is int) return '$prefix${ids['tvdb']}';
+      if (movie && ids['imdb'] is String) return 'imdb:${ids['imdb']}';
+      return null;
+    }
+
+    Future<void> collect(String path, Map<String, String> query,
+        void Function(RecCandidate c, int i, int n) mark,
+        {bool signedIn = false}) async {
+      final list = (await trakt!.get(path,
+              query: {...query, 'extended': 'full'},
+              signedIn: signedIn,
+              cacheFor: signedIn ? null : const Duration(hours: 6)) as List? ??
+          const []);
+      for (var i = 0; i < list.length; i++) {
+        final r = list[i] as Map<String, dynamic>;
+        final item = (r[movie ? 'movie' : 'show'] as Map<String, dynamic>?) ?? r;
+        final key = keyOf(item);
+        if (key == null) continue;
+        rows.putIfAbsent(key, () => item);
+        final c = RecCandidate(
+          key: key,
+          title: item['title'] as String?,
+          genres: {...(item['genres'] as List? ?? const []).cast<String>()},
+        );
+        mark(c, i, list.length);
+        candidates.add(c);
+      }
+    }
+
+    final type = movie ? 'movies' : 'shows';
+    final jobs = <Future<void>>[
+      if (_connected)
+        collect('/recommendations/$type',
+            {'limit': '30', 'ignore_collected': 'true'},
+            (c, i, n) => c.trakt = rankStrength(i, n),
+            signedIn: true),
+      collect('/$type/trending', {'limit': '30'},
+          (c, i, n) => c.popularity = rankStrength(i, n)),
+      for (final seed in seeds.where((i) => i.startsWith(prefix)))
+        () async {
+          final tvdbId = int.tryParse(seed.substring(prefix.length));
+          if (tvdbId == null) return;
+          final traktId = movie
+              ? await _traktIds!.traktMovieId(
+                  tvdbId: tvdbId, imdbId: _cache[seed]?.imdbId)
+              : await _traktIds!.traktShowId(tvdbId);
+          if (traktId == null) return;
+          await collect('/$type/$traktId/related', {'limit': '10'},
+              (c, i, n) => c.seedHits = 1);
+        }(),
+    ];
+    // One failing source (e.g. a seed Trakt doesn't know) mustn't sink the rest.
+    await Future.wait(jobs.map((j) => j.catchError((Object _) {})));
+
+    final exclude = {...s.trackedIds, ...seeds, ...s.tasteDisliked};
+    final ranked = rank(candidates, taste, exclude: exclude, limit: 25);
+
+    final tiles = await Future.wait(ranked.map((c) async {
+      final item = rows[c.key]!;
+      final id = c.key.startsWith('imdb:')
+          ? await _traktIds!.nextcueId(item, movie: true)
+          : c.key;
+      if (id == null || exclude.contains(id)) return null;
+      try {
+        return _fromFilter(
+            await tvdb.baseRecord(int.parse(id.split('-').last), movie: movie),
+            kind,
+            name: item['title'] as String?);
+      } catch (_) {
+        return null;
+      }
+    }));
+    var out = tiles.whereType<MediaTitle>().take(15).toList();
+    // Anime fans also get the season's anime when Trakt has little to say.
+    if (!movie && out.length < 15 &&
+        s.tasteGenres.any((g) => canonGenre(g) == 'anime')) {
+      final have = out.map((t) => t.id).toSet();
+      out = [
+        ...out,
+        ...(await _aniTop())
+            .where((t) => !have.contains(t.id) && !exclude.contains(t.id))
+            .take(15 - out.length),
+      ];
+    }
+    return out;
   }
 
   /// AniList trending anime: the "Top for you" rail without Trakt.
@@ -631,6 +823,7 @@ class TvdbRepository implements ContentRepository {
     final start = '${now.year}-${now.month.toString().padLeft(2, '0')}-'
         '${now.day.toString().padLeft(2, '0')}';
     final rows = (await trakt!.get('/calendars/my/shows/$start/33',
+            query: const {'extended': 'full'}, // includes show.network
             signedIn: true) as List? ?? const [])
         .cast<Map<String, dynamic>>();
     final items = await Future.wait(rows.map((r) async {
@@ -664,6 +857,7 @@ class TvdbRepository implements ContentRepository {
         daysUntil: days,
         airTime: '${aired.hour.toString().padLeft(2, '0')}:'
             '${aired.minute.toString().padLeft(2, '0')}',
+        network: show['network'] as String?,
         isLatest: true,
       );
     }));
@@ -1010,7 +1204,7 @@ class TvdbRepository implements ContentRepository {
       {bool signedIn = false}) async {
     final movie = kind == MediaKind.movie;
     final rows = await trakt!.get(path,
-            query: query,
+            query: {'extended': 'full', ...query}, // full: genres
             signedIn: signedIn,
             cacheFor: signedIn ? null : const Duration(hours: 1))
         as List? ?? const [];
@@ -1025,7 +1219,8 @@ class TvdbRepository implements ContentRepository {
       final num = int.parse(id.split('-').last);
       try {
         return _fromFilter(await tvdb.baseRecord(num, movie: movie), kind,
-            name: item['title'] as String?);
+            name: item['title'] as String?,
+            genres: [...(item['genres'] as List? ?? const []).cast<String>()]);
       } catch (_) {
         return null; // one missing record shouldn't empty the rail
       }

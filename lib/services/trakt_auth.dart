@@ -120,8 +120,19 @@ class TraktAuth extends ChangeNotifier {
     return (res.statusCode, json);
   }
 
-  Never _fail(int status, Map<String, dynamic> body) => throw TraktException(
-      status, body['error'] as String? ?? 'Trakt could not be reached.');
+  Never _fail(int status, Map<String, dynamic> body) {
+    if (status == 420 && body['error'] == 'app_limit') {
+      throw TraktAppLimitException();
+    }
+    throw TraktException(
+        status, body['error'] as String? ?? 'Trakt could not be reached.');
+  }
+
+  /// Preview builds only (`--dart-define=TRAKT_SIMULATE_APP_LIMIT=true`):
+  /// connecting fails as if the Trakt account were at its app limit, so the
+  /// notice can be reviewed without a real limited account.
+  static const simulateAppLimit =
+      bool.fromEnvironment('TRAKT_SIMULATE_APP_LIMIT');
 
   void _take(Map<String, dynamic> j) {
     _access = j['accessToken'] as String?;
@@ -144,6 +155,7 @@ class TraktAuth extends ChangeNotifier {
   Future<void> restore() async {
     _clear();
     if (!isConfigured) return;
+    if (simulateAppLimit) return; // preview build: always start disconnected
     try {
       await accessToken(refresh: true);
     } on TraktException {
@@ -180,6 +192,7 @@ class TraktAuth extends ChangeNotifier {
   /// server. Throws [TraktException]; the user closing the page throws
   /// whatever the browser plugin throws (a PlatformException 'CANCELED').
   Future<void> connect() async {
+    if (simulateAppLimit) throw TraktAppLimitException();
     final verifier = newVerifier();
     final state = newVerifier().substring(0, 24);
     final redirect = redirectUri();
@@ -193,6 +206,12 @@ class TraktAuth extends ChangeNotifier {
     });
     final back = Uri.parse(
         await _browser(url: url.toString(), callbackUrlScheme: 'nextcue'));
+    final error = back.queryParameters['error'];
+    if (error != null) {
+      final why = '$error ${back.queryParameters['error_description'] ?? ''}';
+      if (why.toLowerCase().contains('limit')) throw TraktAppLimitException();
+      throw TraktException(0, 'Trakt sign-in was cancelled.');
+    }
     if (back.queryParameters['state'] != state) {
       throw TraktException(0, 'The Trakt sign-in did not match. Try again.');
     }

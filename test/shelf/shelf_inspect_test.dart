@@ -8,6 +8,7 @@ import 'package:showtrack/router.dart';
 import 'package:showtrack/screens/collection_screen.dart';
 import 'package:showtrack/screens/profile_screen.dart';
 import 'package:showtrack/services/auth_service.dart';
+import 'package:showtrack/services/profile_api.dart';
 import 'package:showtrack/shelf/inspect/progress_panel.dart';
 import 'package:showtrack/shelf/shelf_layout.dart';
 import 'package:showtrack/shelf/shelf_renderer.dart';
@@ -274,6 +275,8 @@ void main() {
       providers: [
         ChangeNotifierProvider<AppState>.value(value: appState),
         ChangeNotifierProvider(create: (_) => AuthController(LocalAuthService())),
+        ChangeNotifierProvider(
+            create: (c) => ProfileApi(c.read<AuthController>())),
         Provider<ContentRepository>.value(value: repo),
       ],
       child: MaterialApp.router(theme: AppTheme.dark, routerConfig: router),

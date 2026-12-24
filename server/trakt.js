@@ -8,6 +8,8 @@
 const crypto = require('node:crypto');
 
 const TRAKT = 'https://api.trakt.tv';
+// Trakt's Cloudflare answers Node's default user agent with a 403 HTML page.
+const USER_AGENT = 'NextCue/1.0 (+https://nextcue.cc)';
 const REFRESH_BEFORE_MS = 24 * 60 * 60 * 1000; // refresh when < 24 h left
 const DEVICE_REDIRECT = 'urn:ietf:wg:oauth:2.0:oob'; // what device-flow tokens refresh with
 
@@ -42,6 +44,7 @@ function parseKey(text) {
 // Device-flow poll answers (Trakt docs).
 const DEVICE_STATES = {
   400: 'pending', 404: 'invalid', 409: 'used', 410: 'expired', 418: 'denied', 429: 'slow_down',
+  420: 'app_limit', // free Trakt account at its connected-app limit
 };
 
 function traktBroker({ store, clientId, clientSecret, key, fetchImpl = fetch, now = Date.now }) {
@@ -52,6 +55,7 @@ function traktBroker({ store, clientId, clientSecret, key, fetchImpl = fetch, no
       method: body === undefined ? 'GET' : 'POST',
       headers: {
         'Content-Type': 'application/json',
+        'User-Agent': USER_AGENT,
         'trakt-api-version': '2',
         'trakt-api-key': clientId,
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -62,7 +66,8 @@ function traktBroker({ store, clientId, clientSecret, key, fetchImpl = fetch, no
     const text = await res.text();
     let json = null;
     try { json = text ? JSON.parse(text) : null; } catch { /* empty or HTML */ }
-    return { status: res.status, json };
+    // An HTML page is a Cloudflare block or outage, never Trakt's own answer.
+    return { status: res.status, json, html: /^\s*</.test(text) };
   }
 
   const withSecret = (body) => (clientSecret ? { ...body, client_secret: clientSecret } : body);
@@ -99,6 +104,17 @@ function traktBroker({ store, clientId, clientSecret, key, fetchImpl = fetch, no
       client_id: clientId, grant_type: 'authorization_code',
     }));
     if (r.status !== 200 || !r.json?.access_token) {
+      // Trakt's error code only (never the code or tokens), so failures are diagnosable.
+      console.error('trakt connect failed', r.status, r.json?.error ?? 'non-JSON reply');
+      // Free Trakt accounts can only connect a few apps (HTTP 420 "account
+      // limit"); the app shows a dedicated explanation for this code.
+      const why = `${r.json?.error ?? ''} ${r.json?.error_description ?? ''}`;
+      if (r.status === 420 || /limit/i.test(why)) {
+        throw new TraktError(420, 'app_limit');
+      }
+      if (r.status >= 500 || r.html) {
+        throw new TraktError(502, 'Trakt is not reachable right now. Try again in a moment.');
+      }
       throw new TraktError(400, 'Trakt did not accept the sign-in. Try connecting again.');
     }
     return save(uid, r.json, redirectUri);
@@ -133,7 +149,8 @@ function traktBroker({ store, clientId, clientSecret, key, fetchImpl = fetch, no
       redirect_uri: redirect, grant_type: 'refresh_token',
     }));
     if (r.status === 200 && r.json?.access_token) return save(uid, r.json, redirect, row.username);
-    if (r.status === 400 || r.status === 401) {
+    console.error('trakt refresh failed', r.status, r.json?.error ?? 'non-JSON reply');
+    if (!r.html && (r.status === 400 || r.status === 401)) {
       // Revoked at trakt.tv or already used: the connection is gone.
       store.deleteTrakt(uid);
       throw new TraktError(404, 'Trakt is not connected.');

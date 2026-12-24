@@ -176,6 +176,23 @@ void main() {
       expect(auth.connected, isFalse);
     });
 
+    test('connected-app limit: from the server code or the sign-in redirect',
+        () async {
+      String ok(String url) =>
+          'nextcue://trakt?code=abc&state=${Uri.parse(url).queryParameters['state']}';
+      final (viaServer, _) = build({
+        'POST /trakt/connect': (420, {'error': 'app_limit'}),
+      }, browser: (url) async => ok(url));
+      await expectLater(
+          viaServer.connect(), throwsA(isA<TraktAppLimitException>()));
+
+      final (viaRedirect, calls) = build({}, browser: (url) async =>
+          'nextcue://trakt?error=access_denied&error_description=App%20limit%20reached');
+      await expectLater(
+          viaRedirect.connect(), throwsA(isA<TraktAppLimitException>()));
+      expect(calls, isEmpty, reason: 'no code to exchange');
+    });
+
     test('restore: 404 means not connected; 200 connects', () async {
       var (auth, _) = build({'GET /trakt/token': (404, {'error': 'x'})});
       await auth.restore();

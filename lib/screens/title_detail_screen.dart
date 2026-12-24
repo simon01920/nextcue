@@ -15,6 +15,7 @@ import '../widgets/brand.dart';
 import '../widgets/common.dart';
 import '../widgets/half_star_rating.dart';
 import '../widgets/poster.dart';
+import '../widgets/remove_titles.dart';
 import '../widgets/top_tabs.dart';
 
 class TitleDetailScreen extends StatefulWidget {
@@ -44,7 +45,7 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
           future: repo.titleById(widget.titleId),
           builder: (context, snap) {
             if (!snap.hasData) {
-              return const Center(
+              return Center(
                   child: CircularProgressIndicator(color: AppColors.accent));
             }
             final title = snap.data!;
@@ -216,7 +217,7 @@ class _Banner extends StatelessWidget {
                 c,
                 Icons.remove_circle_outline,
                 title.isShow ? 'Remove show' : 'Remove movie',
-                () => appState.setStatus(title.id, null)),
+                () => confirmRemoveTitles(context, [title.id])),
             _sheetItem(c, Icons.ios_share, 'Share', () {
               Clipboard.setData(ClipboardData(
                   text: '${title.name} — tracking it on NextCue'));
@@ -353,7 +354,15 @@ class _WhereToWatchState extends State<_WhereToWatch> {
               if (snap.connectionState != ConnectionState.done) {
                 return Text('Looking it up…', style: AppTextStyles.subtitle);
               }
-              final offers = snap.data;
+              final mine = context.watch<AppState>();
+              final all = snap.data;
+              // The user's own services first, marked as theirs.
+              final offers = all == null
+                  ? null
+                  : [
+                      ...all.where((o) => mine.hasService(o.service)),
+                      ...all.where((o) => !mine.hasService(o.service)),
+                    ];
               if (offers == null) {
                 return Text("Couldn't check right now. Try again later.",
                     style: AppTextStyles.subtitle);
@@ -368,7 +377,9 @@ class _WhereToWatchState extends State<_WhereToWatch> {
                   scrollDirection: Axis.horizontal,
                   itemCount: offers.length,
                   separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.md),
-                  itemBuilder: (context, i) => _OfferTile(offer: offers[i]),
+                  itemBuilder: (context, i) => _OfferTile(
+                      offer: offers[i],
+                      yours: mine.hasService(offers[i].service)),
                 ),
               );
             },
@@ -391,7 +402,8 @@ Future<List<WatchOffer>?> watchOffersFor(BuildContext context, MediaTitle title)
 
 class _OfferTile extends StatelessWidget {
   final WatchOffer offer;
-  const _OfferTile({required this.offer});
+  final bool yours;
+  const _OfferTile({required this.offer, this.yours = false});
   static const _types = {
     'FLATRATE': 'STREAM', 'FREE': 'FREE', 'ADS': 'FREE', 'RENT': 'RENT', 'BUY': 'BUY',
   };
@@ -399,7 +411,8 @@ class _OfferTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: '${offer.service}, ${_types[offer.type] ?? offer.type}',
+      label: '${offer.service}, ${_types[offer.type] ?? offer.type}'
+          '${yours ? ', your service' : ''}',
       child: GestureDetector(
         onTap: offer.url.isEmpty
             ? null
@@ -413,7 +426,9 @@ class _OfferTile extends StatelessWidget {
                 imageAsset: offer.iconUrl,
                 label: offer.service),
             const SizedBox(height: AppSpacing.xs),
-            Text(_types[offer.type] ?? offer.type, style: AppTextStyles.microCaps),
+            Text(yours ? 'YOURS' : (_types[offer.type] ?? offer.type),
+                style: AppTextStyles.microCaps.copyWith(
+                    color: yours ? AppColors.success : null)),
           ],
         ),
       ),
@@ -506,7 +521,7 @@ class _ShowInfo extends StatelessWidget {
                 const _TLogo(),
                 const SizedBox(width: AppSpacing.sm),
                 for (var i = 0; i < 5; i++)
-                  const Icon(Icons.star, size: 14, color: AppColors.accent),
+                  Icon(Icons.star, size: 14, color: AppColors.accent),
                 const SizedBox(width: AppSpacing.xs),
                 Text('${title.starRating}/5', style: AppTextStyles.subtitle),
               ],
@@ -604,9 +619,9 @@ class _AlsoWatchedRail extends StatelessWidget {
                   child: Container(
                     width: 24,
                     height: 24,
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                         color: AppColors.accent, shape: BoxShape.circle),
-                    child: const Icon(Icons.check,
+                    child: Icon(Icons.check,
                         size: 16, color: AppColors.accentInk),
                   ),
                 ),
@@ -658,7 +673,7 @@ class _CommunityRatingState extends State<_CommunityRating> {
                     style: AppTextStyles.rowTitleList
                         .copyWith(color: AppColors.accent)),
                 const SizedBox(width: 2),
-                const Icon(Icons.star, size: 16, color: AppColors.accent),
+                Icon(Icons.star, size: 16, color: AppColors.accent),
               ]),
               Text('Trakt · ${_count(votes)}',
                   style: AppTextStyles.microCaps),
@@ -1032,7 +1047,7 @@ class _ArtworkPickerState extends State<_ArtworkPicker> {
         future: _future,
         builder: (context, snap) {
           if (!snap.hasData) {
-            return const Center(
+            return Center(
                 child: CircularProgressIndicator(color: AppColors.accent));
           }
           final urls = snap.data!;
@@ -1087,7 +1102,7 @@ class _ArtworkPickerState extends State<_ArtworkPicker> {
                           ),
                           child: Row(
                             children: [
-                              const Icon(Icons.star,
+                              Icon(Icons.star,
                                   color: AppColors.accent, size: 14),
                               const SizedBox(width: 2),
                               Text('Selected',

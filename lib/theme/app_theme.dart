@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
 import 'tokens.dart';
@@ -21,8 +22,21 @@ class AppTheme {
     );
   }
 
+  /// Quick fades everywhere except Apple platforms, which keep the native
+  /// slide with swipe-back. The stock zoom (web/desktop) and predictive-back
+  /// transitions take 300-450 ms and made navigation feel sluggish.
+  static const _transitions = PageTransitionsTheme(builders: {
+    TargetPlatform.android: QuickFadeTransitionsBuilder(),
+    TargetPlatform.fuchsia: QuickFadeTransitionsBuilder(),
+    TargetPlatform.windows: QuickFadeTransitionsBuilder(),
+    TargetPlatform.linux: QuickFadeTransitionsBuilder(),
+    TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+    TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+  });
+
   static ThemeData get dark => ThemeData(
         useMaterial3: true,
+        pageTransitionsTheme: _transitions,
         brightness: Brightness.dark,
         fontFamily: AppTextStyles.uiFamily,
         scaffoldBackgroundColor: AppColors.bgPrimary,
@@ -86,7 +100,7 @@ class AppTheme {
                 : AppColors.surfaceElevated,
           ),
         ),
-        floatingActionButtonTheme: const FloatingActionButtonThemeData(
+        floatingActionButtonTheme: FloatingActionButtonThemeData(
           backgroundColor: AppColors.accent,
           foregroundColor: AppColors.accentInk,
         ),
@@ -102,10 +116,11 @@ class AppTheme {
 
   static ThemeData get light => ThemeData(
         useMaterial3: true,
+        pageTransitionsTheme: _transitions,
         brightness: Brightness.light,
         fontFamily: AppTextStyles.uiFamily,
         scaffoldBackgroundColor: AppColors.lightBg,
-        colorScheme: const ColorScheme.light(
+        colorScheme: ColorScheme.light(
           surface: AppColors.lightBg,
           surfaceContainer: AppColors.lightSurface,
           surfaceContainerHigh: AppColors.lightSurface,
@@ -134,9 +149,32 @@ class AppTheme {
             color: AppColors.lightTextPrimary,
           ),
         ),
-        floatingActionButtonTheme: const FloatingActionButtonThemeData(
+        floatingActionButtonTheme: FloatingActionButtonThemeData(
           backgroundColor: AppColors.accent,
           foregroundColor: AppColors.accentInk,
         ),
       );
+}
+
+/// 180 ms fade with a slight rise; the page below stays put.
+class QuickFadeTransitionsBuilder extends PageTransitionsBuilder {
+  const QuickFadeTransitionsBuilder();
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 180);
+
+  @override
+  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context,
+      Animation<double> animation, Animation<double> secondaryAnimation,
+      Widget child) {
+    final curved = CurvedAnimation(parent: animation, curve: Curves.easeOut);
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(
+        position: Tween(begin: const Offset(0, 0.02), end: Offset.zero)
+            .animate(curved),
+        child: child,
+      ),
+    );
+  }
 }

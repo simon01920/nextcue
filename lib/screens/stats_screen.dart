@@ -209,9 +209,9 @@ class _BarRow extends StatelessWidget {
                     alignment: Alignment.centerLeft,
                     widthFactor: t.clamp(0.0, 1.0),
                     child: Container(
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                         color: AppColors.accent,
-                        borderRadius: BorderRadius.horizontal(
+                        borderRadius: const BorderRadius.horizontal(
                             right: Radius.circular(4)),
                       ),
                     ),

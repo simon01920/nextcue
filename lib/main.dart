@@ -20,6 +20,7 @@ import 'services/demo_seed.dart';
 import 'services/trakt_api.dart';
 import 'services/trakt_auth.dart';
 import 'services/trakt_ids.dart';
+import 'services/profile_api.dart';
 import 'services/trakt_sync.dart';
 import 'services/tvdb_api.dart';
 import 'state/app_state.dart';
@@ -69,13 +70,19 @@ Future<void> main() async {
   // Push queued edits before the session ends so nothing is stranded on
   // this device. Deleting the account first revokes Trakt, so the server
   // keeps no tokens for an account that no longer exists.
+  ProfileApi? profileApi;
   final auth = AuthController(authService,
       beforeLogout: appState.syncNow,
       eraseData: (uid) async {
         if (trakt.isConfigured) await trakt.disconnect();
+        await profileApi?.erase(); // picture and profile on our server
         await appState.eraseAccount(uid);
       });
+  profileApi = ProfileApi(auth);
   final prefs = await SharedPreferences.getInstance();
+  AppColors.applyAccent(
+      AccentChoice.values.asNameMap()[prefs.getString(AppState.accentKey)] ??
+          AccentChoice.purple);
 
   // Shared response cache for both catalog APIs: repeat requests are served
   // locally instead of re-spending the free-tier quota (strategy PDF §1).
@@ -89,7 +96,7 @@ Future<void> main() async {
   // An email link (verify address / reset password) opens the app here.
   await auth.handleEmailLink(Uri.base);
   if (auth.account != null) {
-    await appState.bind(auth.account!.uid, seedDemo: auth.isSeededProfile);
+    await appState.bind(auth.account!.uid);
     if (auth.account!.email == demoEmail) {
       // First-run seeding hits the network; never hold the first frame on
       // it (offline it would stall startup for the full request timeout).
@@ -136,8 +143,10 @@ Future<void> main() async {
   Timer.periodic(const Duration(minutes: 15), (_) => traktSync.pull());
 
   // Rebind account data whenever the signed-in account changes.
+  // The shared demo account never syncs with Trakt (see the server too).
+  bool traktAllowed(Account? a) => a != null && a.email != demoEmail;
   String? traktUid = auth.account?.uid;
-  if (traktUid != null) {
+  if (traktUid != null && traktAllowed(auth.account)) {
     traktSync.bind(traktUid, prefs);
     unawaited(trakt.restore());
   }
@@ -145,15 +154,16 @@ Future<void> main() async {
     final a = auth.account;
     if (a?.uid != traktUid) {
       traktUid = a?.uid;
-      if (a == null) {
+      if (!traktAllowed(a)) {
         trakt.signOut();
+        traktSync.unbind();
       } else {
-        traktSync.bind(a.uid, prefs);
+        traktSync.bind(a!.uid, prefs);
         unawaited(trakt.restore());
       }
     }
     if (a != null) {
-      appState.bind(a.uid, seedDemo: auth.isSeededProfile).then((_) {
+      appState.bind(a.uid).then((_) {
         if (a.email == demoEmail) seedDemoContent(appState, anilist);
         repo.moveAniListTitles();
       });
@@ -179,6 +189,7 @@ Future<void> main() async {
     trakt: trakt,
     traktApi: traktApi,
     traktSync: traktSync,
+    profileApi: profileApi,
   ));
 }
 
@@ -203,6 +214,7 @@ class NextCueApp extends StatefulWidget {
   final TraktAuth trakt;
   final TraktApi traktApi;
   final TraktSync traktSync;
+  final ProfileApi profileApi;
   const NextCueApp({
     super.key,
     required this.auth,
@@ -213,6 +225,7 @@ class NextCueApp extends StatefulWidget {
     required this.trakt,
     required this.traktApi,
     required this.traktSync,
+    required this.profileApi,
   });
 
   @override
@@ -221,7 +234,8 @@ class NextCueApp extends StatefulWidget {
 
 class _NextCueAppState extends State<NextCueApp> {
   late final router =
-      buildRouter(widget.auth, onboarded: widget.onboarded);
+      buildRouter(widget.auth,
+          onboarded: widget.onboarded, appState: widget.appState);
 
   // Flush pending writes when the app is backgrounded: mobile OSes may kill
   // a paused app without another callback.
@@ -243,6 +257,8 @@ class _NextCueAppState extends State<NextCueApp> {
     _lifecycle; // instantiate the lazy listener
   }
 
+  AccentChoice _shownAccent = AppColors.accentChoice;
+
   @override
   void dispose() {
     _lifecycle.dispose();
@@ -260,10 +276,24 @@ class _NextCueAppState extends State<NextCueApp> {
         ChangeNotifierProvider.value(value: widget.trakt),
         Provider<TraktApi>.value(value: widget.traktApi),
         ChangeNotifierProvider.value(value: widget.traktSync),
+        ChangeNotifierProvider.value(value: widget.profileApi),
       ],
       child: Builder(
         builder: (context) {
-          final mode = context.watch<AppState>().themeMode;
+          final state = context.watch<AppState>();
+          final mode = state.themeMode;
+          if (state.accent != _shownAccent) {
+            // Widgets read the accent statically (like the neutrals), so a
+            // new tint repaints everything without resetting navigation.
+            _shownAccent = state.accent;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              void rebuild(Element e) {
+                e.markNeedsBuild();
+                e.visitChildren(rebuild);
+              }
+              if (mounted) (context as Element).visitChildren(rebuild);
+            });
+          }
           return MaterialApp.router(
             title: 'NextCue',
             debugShowCheckedModeBanner: false,
