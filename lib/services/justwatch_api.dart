@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 
 import 'api_cache.dart';
+import 'tvdb_api.dart' show TvdbApi;
 
 /// One way to watch a title (a streaming service, rental or purchase).
 class WatchOffer {
@@ -22,12 +23,14 @@ class WatchOffer {
   });
 }
 
-/// Where-to-watch from JustWatch's public GraphQL endpoint.
+/// Where-to-watch from JustWatch, asked through the NextCue API server
+/// (server/justwatch.js): JustWatch refuses browsers on other sites, and the
+/// server caches the answers for everyone.
 ///
-/// shortcut: this is JustWatch's unofficial API (no key, CORS-enabled, used by
-/// their own site); it can change or start blocking without notice, so every
-/// failure degrades to an empty list. Move to a licensed source (JustWatch
-/// partner API or TMDB watch providers) before a commercial release.
+/// shortcut: this is JustWatch's unofficial API; it can change or start
+/// blocking without notice, so every failure degrades to an empty list. Move
+/// to a licensed source (JustWatch partner API or TMDB watch providers)
+/// before a commercial release.
 class JustWatchApi {
   JustWatchApi({http.Client? client, ApiCache? cache})
       : _client = client ?? http.Client(),
@@ -36,21 +39,21 @@ class JustWatchApi {
   final http.Client _client;
   final ApiCache? _cache;
 
-  static const _endpoint = 'https://apis.justwatch.com/graphql';
-  static const _query = r'''
-query S($f: TitleFilter!, $country: Country!, $language: Language!) {
-  popularTitles(country: $country, filter: $f, first: 10) {
-    edges { node {
-      content(country: $country, language: $language) {
-        title originalTitle originalReleaseYear externalIds { imdbId }
-      }
-      offers(country: $country, platform: WEB) {
-        monetizationType standardWebURL
-        package { clearName icon(profile: S100) }
-      }
-    } }
+  /// GETs `/watch/[what]`, cached on the device for [ttl].
+  Future<String> _get(String what, Map<String, String> query, Duration ttl) {
+    final uri = Uri.parse('${TvdbApi.server}/watch/$what')
+        .replace(queryParameters: query);
+    Future<String> fetch() async {
+      final res = await _client.get(uri).timeout(const Duration(seconds: 12));
+      if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+      return res.body;
+    }
+
+    final cache = _cache;
+    return cache == null
+        ? fetch()
+        : cache.through(key: uri.toString(), ttl: ttl, fetch: fetch);
   }
-}''';
 
   /// The device's country, else Slovakia (where most users are).
   static String get country {
@@ -67,32 +70,15 @@ query S($f: TitleFilter!, $country: Country!, $language: Language!) {
     String? imdbId,
     String? countryCode,
   }) async {
-    final vars = {
-      'f': {
-        'searchQuery': name,
-        'objectTypes': [isShow ? 'SHOW' : 'MOVIE'],
-      },
-      'country': countryCode ?? country,
-      'language': 'en',
-    };
-    Future<String> fetch() async {
-      final res = await _client
-          .post(Uri.parse(_endpoint),
-              headers: {'Content-Type': 'application/json'},
-              body: jsonEncode({'query': _query, 'variables': vars}))
-          .timeout(const Duration(seconds: 12));
-      if (res.statusCode != 200) throw Exception('JustWatch ${res.statusCode}');
-      return res.body;
-    }
-
     try {
-      final cache = _cache;
-      final body = cache == null
-          ? await fetch()
-          : await cache.through(
-              key: 'justwatch:${ApiCache.hashKey(_query)}:${jsonEncode(vars)}',
-              ttl: const Duration(hours: 24),
-              fetch: fetch);
+      final body = await _get(
+          'offers',
+          {
+            'country': countryCode ?? country,
+            'type': isShow ? 'SHOW' : 'MOVIE',
+            'q': name,
+          },
+          const Duration(hours: 24));
       return parseOffers(body, name: name, year: year, imdbId: imdbId);
     } catch (e) {
       debugPrint('JustWatch: request failed for "$name": $e');
@@ -104,27 +90,9 @@ query S($f: TitleFilter!, $country: Country!, $language: Language!) {
   /// for the "My services" picker; null when JustWatch couldn't be reached.
   Future<List<({String name, String iconUrl})>?> services(
       {String? countryCode}) async {
-    final c = (countryCode ?? country).replaceAll(RegExp('[^A-Z]'), '');
-    final query = 'query { packages(country: $c, platform: WEB, '
-        'includeAddons: false) { clearName monetizationTypes icon(profile: S100) } }';
-    Future<String> fetch() async {
-      final res = await _client
-          .post(Uri.parse(_endpoint),
-              headers: {'Content-Type': 'application/json'},
-              body: jsonEncode({'query': query}))
-          .timeout(const Duration(seconds: 12));
-      if (res.statusCode != 200) throw Exception('JustWatch ${res.statusCode}');
-      return res.body;
-    }
-
     try {
-      final cache = _cache;
-      final body = cache == null
-          ? await fetch()
-          : await cache.through(
-              key: 'justwatch:packages:$c',
-              ttl: const Duration(days: 7),
-              fetch: fetch);
+      final body = await _get('services', {'country': countryCode ?? country},
+          const Duration(days: 7));
       return parseServices(body);
     } catch (e) {
       debugPrint('JustWatch: service list failed: $e');

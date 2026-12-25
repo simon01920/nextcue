@@ -9,6 +9,8 @@ process.
 | Endpoint | What it does |
 |---|---|
 | `GET /tvdb/v4/<path>` | TheTVDB proxy. The server holds the key and the login token. Only the paths the app uses are allowed. |
+| `GET /watch/offers?country=SK&type=SHOW&q=<title>` | Where to watch a title (`type`: `SHOW` or `MOVIE`), from JustWatch. JustWatch refuses browsers on other sites, so the app asks here. Only this query and the next are possible; clients never send GraphQL. |
+| `GET /watch/services?country=SK` | The country's streaming services, from JustWatch. |
 | `POST /auth/send-code` | Emails the signed-in user a 6-digit code (branded HTML email). |
 | `POST /auth/confirm-code` | `{code}` → marks the Firebase account's email verified. |
 | `POST /auth/reset-request` | `{email}` → emails a link to `nextcue.cc/reset#<uid>.<token>`. Same answer whether or not the account exists. |
@@ -53,7 +55,8 @@ only the *Workers AI* permission as `nextcue.cloudflare_ai_token` (below).
 - Every TVDB response is stored with an expiry: search 12 h, filters 6 h,
   artworks 7 days, everything else 1 day. Users are served from the
   database. TVDB is only called when an entry has expired.
-- If TVDB is down, an expired copy is served (`X-Cache: STALE`). Copies
+- JustWatch answers are kept the same way: offers 1 day, services 7 days.
+- If TVDB or JustWatch is down, an expired copy is served (`X-Cache: STALE`). Copies
   expired for over 30 days are purged.
 - Each artwork URL found in a response is recorded. Every hour the server
   HEAD-checks up to 200 URLs not checked in 7 days. A 404/410 marks the file

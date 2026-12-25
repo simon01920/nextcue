@@ -58,16 +58,22 @@ class Poster extends StatelessWidget {
     // Buckets of 64 device px so near-identical slots share one decode.
     int bucket(double logical) =>
         (((logical * dpr) / 64).ceil() * 64).clamp(64, 4096);
+    final image = NetworkImage(src,
+        // JustWatch's image server sends no CORS header for our web app, so
+        // its icons only load there as <img>. No effect off the web.
+        webHtmlElementStrategy: src.startsWith('https://images.justwatch.com/')
+            ? WebHtmlElementStrategy.prefer
+            : WebHtmlElementStrategy.never);
     final ImageProvider provider;
     if (slotW != null && slotW.isFinite && slotW > 0 &&
         slotH != null && slotH.isFinite && slotH > 0) {
-      provider = CoverResizeImage(NetworkImage(src),
+      provider = CoverResizeImage(image,
           width: bucket(slotW), height: bucket(slotH));
     } else if (slotW != null && slotW.isFinite && slotW > 0) {
-      provider = ResizeImage(NetworkImage(src),
+      provider = ResizeImage(image,
           width: bucket(slotW), policy: ResizeImagePolicy.fit);
     } else {
-      provider = NetworkImage(src);
+      provider = image;
     }
     return Image(
       image: provider,

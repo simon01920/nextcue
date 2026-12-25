@@ -3,6 +3,8 @@
 //   GET  /tvdb/v4/<path>?...   TheTVDB proxy: the API key stays on the
 //                              server; responses come from the SQLite cache
 //                              until they expire (stale copy if TVDB is down)
+//   GET  /watch/offers         ?country&type&q: where to watch (JustWatch)
+//   GET  /watch/services       ?country: that country's streaming services
 //   POST /auth/send-code       emails the signed-in user a 6-digit code
 //   POST /auth/confirm-code    {code} -> marks the Firebase account verified
 //   POST /auth/reset-request   {email} -> emails a password-reset link to
@@ -30,6 +32,7 @@ const nodemailer = require('nodemailer');
 
 const { openStore, checkImages, ttlFor } = require('./cache');
 const { tvdbClient, ALLOWED } = require('./tvdb');
+const { watchRequest, askJustWatch } = require('./justwatch');
 const v = require('./verify');
 const { verificationEmail, resetEmail } = require('./email');
 const { traktBroker, TraktError, parseKey } = require('./trakt');
@@ -148,42 +151,53 @@ async function caller(req) {
   }
 }
 
-// --- TVDB proxy -----------------------------------------------------------
+// --- cached upstreams (TVDB, JustWatch) ------------------------------------
 
 const inFlight = new Map();
 
-async function tvdbRoute(url, res) {
-  const tvdbPath = url.pathname.slice('/tvdb/v4'.length);
-  if (!ALLOWED.test(tvdbPath)) return send(res, 404, { error: 'Unknown endpoint.' });
-  url.searchParams.sort(); // one cache entry regardless of parameter order
-  const key = tvdbPath + (url.search || '');
+/** Answers from the cache; [fetchIt] ({ status, body }) runs once per key
+ *  however many clients are waiting. [source] is named in the error. */
+async function serveCached(res, key, ttlMs, source, fetchIt) {
   const cached = store.get(key);
   if (cached?.fresh) return send(res, 200, cached.body, { 'X-Cache': 'HIT', 'Cache-Control': 'public, max-age=300' });
 
   let job = inFlight.get(key);
   if (!job) {
-    job = tvdb.get(key).finally(() => inFlight.delete(key));
+    job = fetchIt().finally(() => inFlight.delete(key));
     inFlight.set(key, job);
   }
   if (cached) {
     // Expired copy: answer now, refresh behind it (stale-while-revalidate).
-    job.then((r) => { if (r.status === 200) store.put(key, r.body, ttlFor(tvdbPath)); })
-      .catch((e) => console.error('tvdb refresh', key, e.message));
+    job.then((r) => { if (r.status === 200) store.put(key, r.body, ttlMs); })
+      .catch((e) => console.error(source, 'refresh', key, e.message));
     return send(res, 200, cached.body, { 'X-Cache': 'STALE', 'Cache-Control': 'public, max-age=60' });
   }
   try {
     const r = await job;
     if (r.status === 200) {
-      store.put(key, r.body, ttlFor(tvdbPath));
+      store.put(key, r.body, ttlMs);
       return send(res, 200, r.body, { 'X-Cache': 'MISS', 'Cache-Control': 'public, max-age=300' });
     }
     if (r.status === 404) return send(res, 404, r.body);
-    throw new Error(`TVDB HTTP ${r.status}`);
+    throw new Error(`${source} HTTP ${r.status}`);
   } catch (e) {
-    if (cached) return send(res, 200, cached.body, { 'X-Cache': 'STALE' });
-    console.error('tvdb', key, e.message);
-    return send(res, 502, { error: 'TheTVDB is not reachable right now.' });
+    console.error(source, key, e.message);
+    return send(res, 502, { error: `${source} is not reachable right now.` });
   }
+}
+
+function tvdbRoute(url, res) {
+  const tvdbPath = url.pathname.slice('/tvdb/v4'.length);
+  if (!ALLOWED.test(tvdbPath)) return send(res, 404, { error: 'Unknown endpoint.' });
+  url.searchParams.sort(); // one cache entry regardless of parameter order
+  const key = tvdbPath + (url.search || '');
+  return serveCached(res, key, ttlFor(tvdbPath), 'TheTVDB', () => tvdb.get(key));
+}
+
+function watchRoute(url, res) {
+  const r = watchRequest(url);
+  if (!r) return send(res, 400, { error: 'Invalid request.' });
+  return serveCached(res, r.key, r.ttl, 'JustWatch', () => askJustWatch(r.payload));
 }
 
 // --- emails -------------------------------------------------------------------
@@ -474,6 +488,7 @@ const server = http.createServer(async (req, res) => {
       });
     }
     if (req.method === 'GET' && url.pathname.startsWith('/tvdb/v4/')) return await tvdbRoute(url, res);
+    if (req.method === 'GET' && url.pathname.startsWith('/watch/')) return await watchRoute(url, res);
     if (req.method === 'POST' && url.pathname === '/auth/send-code') return await sendCode(req, res);
     if (req.method === 'POST' && url.pathname === '/auth/confirm-code') return await confirmCode(req, res);
     if (req.method === 'POST' && url.pathname === '/auth/reset-request') return await resetRequest(req, res);
