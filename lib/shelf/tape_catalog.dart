@@ -187,16 +187,26 @@ class TapeCatalog extends ChangeNotifier implements TapeSource {
     if (!_disposed) notifyListeners();
   }
 
+  final Map<String, int> _titleRetries = {};
+
   Future<MediaTitle?> loadTitle(String id) {
     final have = _titles[id];
     if (have != null) return Future.value(have);
     return _titleLoads[id] ??= repo.titleById(id).then<MediaTitle?>((t) {
       _titles[id] = t;
+      _titleRetries.remove(id);
       _notify();
       return t;
     }, onError: (Object _) {
-      // Allow a retry on the next request (e.g. after going back online).
       _titleLoads.remove(id);
+      // Retry by itself (1 s, 3 s, 9 s): a tape whose title failed once
+      // (offline blip, busy API) must not stay a blank "Tape" until reload.
+      final n = _titleRetries[id] = (_titleRetries[id] ?? 0) + 1;
+      if (n <= 3) {
+        Timer(Duration(seconds: const [1, 3, 9][n - 1]), () {
+          if (!_disposed) loadTitle(id);
+        });
+      }
       return null;
     });
   }

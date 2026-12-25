@@ -26,7 +26,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       _loading = true;
       _failed = false;
     });
-    await Future<void>.delayed(const Duration(milliseconds: 500));
+    // Notifications are local; there is nothing to wait for.
     if (mounted) setState(() => _loading = false);
   }
 
@@ -35,7 +35,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Notifications')),
       body: _loading
-          ? const Center(
+          ? Center(
               child: CircularProgressIndicator(color: AppColors.accent))
           : _failed
               ? _FailedState(onReload: _load)

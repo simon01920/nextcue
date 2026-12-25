@@ -78,7 +78,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
                     );
                   }
                   if (!snap.hasData) {
-                    return const Center(
+                    return Center(
                       child: SizedBox(
                         width: 30,
                         height: 30,

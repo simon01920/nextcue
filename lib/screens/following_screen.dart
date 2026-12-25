@@ -56,7 +56,7 @@ class FollowingScreen extends StatelessWidget {
               future: repo.following(),
               builder: (context, snap) {
                 if (!snap.hasData) {
-                  return const Center(
+                  return Center(
                       child:
                           CircularProgressIndicator(color: AppColors.accent));
                 }

@@ -70,15 +70,15 @@ class ApiCache {
   /// coalesced network fetch → on failure, the newest stale copy (up to
   /// [maxStale] old). Only successful fetch results are stored.
   ///
-  /// [revalidate]: an expired copy (within [maxStale]) is returned at once
-  /// and refreshed in the background for next time, instead of making the
-  /// caller wait for the network (stale-while-revalidate).
+  /// [staleWhileRevalidate]: a copy that expired less than this long ago is
+  /// returned at once and refreshed in the background for next time, instead
+  /// of making the caller wait for the network.
   Future<String> through({
     required String key,
     required Duration ttl,
     required Future<String> Function() fetch,
     Duration maxStale = defaultMaxStale,
-    bool revalidate = false,
+    Duration? staleWhileRevalidate,
   }) {
     final now = _clock();
 
@@ -110,9 +110,10 @@ class ApiCache {
       // Corrupt entry — treat as miss.
     }
 
-    // Expired but usable: hand it out now, refresh for next time.
-    if (revalidate) {
-      final stale = _stale(key, hash, now, maxStale);
+    // Expired but usable: hand it out now, refresh for next time, so screens
+    // never wait on the network for data they already have.
+    if (staleWhileRevalidate != null) {
+      final stale = _stale(key, hash, now, ttl + staleWhileRevalidate);
       if (stale != null) {
         _refresh(key, fetch);
         return Future.value(stale);
@@ -152,7 +153,7 @@ class ApiCache {
   /// Number of times a stale copy was served because a fetch failed.
   int staleServed = 0;
 
-  /// Background refresh for [revalidate]: one per key at a time; a failure
+  /// Background refresh for stale-while-revalidate: one per key at a time; a failure
   /// just leaves the stale copy for next time.
   void _refresh(String key, Future<String> Function() fetch) {
     if (_inFlight.containsKey(key)) return;

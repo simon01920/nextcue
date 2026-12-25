@@ -100,6 +100,55 @@ query S($f: TitleFilter!, $country: Country!, $language: Language!) {
     }
   }
 
+  /// Streaming services available in the country (subscription or free),
+  /// for the "My services" picker; null when JustWatch couldn't be reached.
+  Future<List<({String name, String iconUrl})>?> services(
+      {String? countryCode}) async {
+    final c = (countryCode ?? country).replaceAll(RegExp('[^A-Z]'), '');
+    final query = 'query { packages(country: $c, platform: WEB, '
+        'includeAddons: false) { clearName monetizationTypes icon(profile: S100) } }';
+    Future<String> fetch() async {
+      final res = await _client
+          .post(Uri.parse(_endpoint),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({'query': query}))
+          .timeout(const Duration(seconds: 12));
+      if (res.statusCode != 200) throw Exception('JustWatch ${res.statusCode}');
+      return res.body;
+    }
+
+    try {
+      final cache = _cache;
+      final body = cache == null
+          ? await fetch()
+          : await cache.through(
+              key: 'justwatch:packages:$c',
+              ttl: const Duration(days: 7),
+              fetch: fetch);
+      return parseServices(body);
+    } catch (e) {
+      debugPrint('JustWatch: service list failed: $e');
+      return null;
+    }
+  }
+
+  /// Subscription and free services from a `packages` response; rent/buy-only
+  /// stores are left out (nobody "subscribes" to them).
+  static List<({String name, String iconUrl})> parseServices(String body) {
+    final list = ((jsonDecode(body) as Map)['data'] as Map?)?['packages'] as List? ??
+        const [];
+    return [
+      for (final p in list.cast<Map>())
+        if ((p['monetizationTypes'] as List? ?? const [])
+            .any((t) => t == 'FLATRATE' || t == 'FREE' || t == 'ADS'))
+          (
+            name: p['clearName'] as String,
+            iconUrl: 'https://images.justwatch.com'
+                '${(p['icon'] as String).replaceAll('{format}', 'png')}',
+          ),
+    ];
+  }
+
   /// Letters and digits only, lowercased: "Dexter: New Blood" -> "dexternewblood".
   static String _norm(String s) =>
       s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');

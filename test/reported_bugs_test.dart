@@ -275,6 +275,11 @@ void main() {
         'crashing', (tester) async {
       await tester.pumpWidget(_host(const ExploreScreen(tab: 'groups')));
       await tester.pump(const Duration(milliseconds: 400));
+      await tester.scrollUntilVisible(find.text('BROWSE ALL SHOWS'), 200,
+          scrollable: find
+              .byWidgetPredicate((w) =>
+                  w is Scrollable && w.axisDirection == AxisDirection.down)
+              .first);
       expect(find.text('BROWSE ALL SHOWS'), findsOneWidget);
     });
   });
@@ -327,10 +332,10 @@ void main() {
 
     test('brand colours stay identical across themes', () {
       AppColors.applyBrightness(Brightness.light);
-      const lightAccent = AppColors.accent;
+      final lightAccent = AppColors.accent;
       AppColors.applyBrightness(Brightness.dark);
       expect(AppColors.accent, lightAccent);
-      expect(AppColors.accent, const Color(0xFFE60000));
+      expect(AppColors.accent, AccentChoice.purple.base, reason: 'NextCue purple by default');
     });
 
     testWidgets('screens render in light theme without exceptions',
@@ -474,6 +479,43 @@ void main() {
       expect(go('/login'), '/shows/watchlist');
       expect(go('/login?from=%2F%2Fevil.example'), '/shows/watchlist',
           reason: 'no redirect off the app');
+      await tester.runAsync(auth.logout);
+      expect(go('/settings'), '/login',
+          reason: 'the next login may be another account');
+    });
+
+    testWidgets('a new account keeps the link through the taste quiz',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final auth = AuthController(LocalAuthService());
+      final state = AppState();
+      final router = buildRouter(auth, appState: state);
+      late BuildContext ctx;
+      await tester.pumpWidget(Builder(builder: (c) {
+        ctx = c;
+        return const SizedBox();
+      }));
+      String? go(String location) {
+        final uri = Uri.parse(location);
+        return router.configuration.topRedirect(
+            ctx,
+            GoRouterState(router.configuration,
+                uri: uri,
+                matchedLocation: uri.path,
+                fullPath: uri.path,
+                pathParameters: const {},
+                pageKey: const ValueKey('t'))) as String?;
+      }
+
+      await tester.runAsync(() async {
+        await auth.register('quiz@link.co', 'Tape4Rewind', 'Quiz');
+        await state.bind(auth.account!.uid);
+      });
+      expect(go('/login?from=%2Fseries%2Fseries-1'),
+          '/taste?from=%2Fseries%2Fseries-1');
+      state.saveTaste();
+      expect(go('/login?from=%2Fseries%2Fseries-1'), '/series/series-1');
+      await tester.pump(const Duration(seconds: 1));
     });
 
     test('the router exposes /browse so the BROWSE ALL buttons resolve', () {

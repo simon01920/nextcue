@@ -51,7 +51,8 @@ test('only the TVDB endpoints the app uses are proxied', () => {
     assert.ok(ALLOWED.test(p), p);
   for (const p of ['/login', '/user', '/series/../login', '/favorites', '/series/1?x'])
     assert.ok(!ALLOWED.test(p), p);
-  assert.equal(ttlFor('/series/1/artworks'), 7 * DAY);
+  assert.equal(ttlFor('/series/1/artworks'), 30 * DAY);
+  assert.equal(ttlFor('/search/remoteid/tt1'), 90 * DAY, 'id mappings never change');
 });
 
 test('codes are stored per account', () => {

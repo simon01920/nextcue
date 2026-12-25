@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:showtrack/data/tvdb_repository.dart';
 import 'package:showtrack/services/anilist_api.dart';
 import 'package:showtrack/services/api_cache.dart';
+import 'package:showtrack/services/rate_limiter.dart';
 import 'package:showtrack/services/trakt_api.dart';
 import 'package:showtrack/services/trakt_ids.dart';
 import 'package:showtrack/services/tvdb_api.dart';
@@ -139,5 +140,36 @@ void main() {
         appState: state);
     final t = await repo.titleById('series-81189');
     expect(t.seasons.single.episodes.single.tvdbId, 349232);
+  });
+
+  test('movie lookups wait out the TVDB budget instead of failing the sync',
+      () async {
+    // Regression: the 61st lookup in a minute threw RateLimitedException and
+    // the whole Trakt sync failed with "Could not reach Trakt".
+    final client = MockClient((req) async => http.Response(
+        jsonEncode({
+          'data': [
+            {
+              'movie': {'id': int.parse(req.url.pathSegments.last.substring(2))}
+            }
+          ]
+        }),
+        200));
+    final ids = TraktIds(
+      TraktApi(clientId: 'x', client: client),
+      TvdbApi(
+          client: client,
+          limiter: RateLimiter(
+              maxRequests: 2,
+              per: const Duration(milliseconds: 300),
+              maxWait: const Duration(milliseconds: 10))),
+    );
+    final out = await Future.wait([
+      for (final n in [1, 2, 3, 4])
+        ids.nextcueId({
+          'ids': {'imdb': 'tt$n'}
+        }, movie: true),
+    ]);
+    expect(out, ['movie-1', 'movie-2', 'movie-3', 'movie-4']);
   });
 }

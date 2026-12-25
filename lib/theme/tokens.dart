@@ -58,11 +58,26 @@ class AppColors {
   static const Color lightTextMuted = Color(0xFF6B6B75);
   static const Color lightDivider = Color(0xFFD9D9DF);
 
-  // Accents (theme-invariant) — Bingely red identity (rebrand from
-  // the source app's yellow; every other token stays measured-true).
-  static const Color accent = Color(0xFFE60000);
-  static const Color accentInk = Color(0xFFFFFFFF);
-  static const Color accentAlt = Color(0xFFFF3B30);
+  // Accent — the user's tint (Settings > App), NextCue purple by default.
+  // Like the neutrals it is ambient: the app applies it before building and
+  // rebuilds every widget when it changes.
+  static AccentChoice _accent = AccentChoice.purple;
+  static AccentChoice get accentChoice => _accent;
+
+  /// Returns true when the value changed.
+  static bool applyAccent(AccentChoice c) {
+    if (c == _accent) return false;
+    _accent = c;
+    return true;
+  }
+
+  static Color get accent => _accent.base;
+
+  /// Text/icons drawn on an [accent] fill.
+  static Color get accentInk => _accent.ink;
+
+  /// Lighter tint for accent text and highlights on dark surfaces.
+  static Color get accentAlt => _accent.alt;
   static const Color link = Color(0xFF1A75FF);
   static const Color linkAlt = Color(0xFF0066FF);
   static const Color success = Color(0xFF66CC00);
@@ -77,6 +92,26 @@ class AppColors {
   static const Color overlayScrim = Color(0x99000000);
   static const Color bannerScrim = Color(0xBF000000);
   static const Color unofficialRed = Color(0xFFE60000);
+}
+
+/// The tints a user can pick. [base] fills buttons and icons, [alt] is the
+/// readable-on-dark variant, [ink] is what sits on a [base] fill.
+enum AccentChoice {
+  purple('NextCue purple', Color(0xFF7433AA), Color(0xFFB07BEA)),
+  red('Red', Color(0xFFE60000), Color(0xFFFF3B30)),
+  blue('Blue', Color(0xFF1F6FE5), Color(0xFF5C9DFF)),
+  green('Green', Color(0xFF1E9E4A), Color(0xFF3DD675)),
+  yellow('Yellow', Color(0xFFF2B705), Color(0xFFFFD240), Color(0xFF1A1400)),
+  orange('Orange', Color(0xFFE8620C), Color(0xFFFF8C42)),
+  pink('Pink', Color(0xFFD81B78), Color(0xFFFF5CA8)),
+  teal('Teal', Color(0xFF0E9C94), Color(0xFF2CD3C6));
+
+  const AccentChoice(this.label, this.base, this.alt,
+      [this.ink = const Color(0xFFFFFFFF)]);
+  final String label;
+  final Color base;
+  final Color alt;
+  final Color ink;
 }
 
 class AppSpacing {
@@ -283,7 +318,7 @@ class AppTextStyles {
     color: AppColors.textPrimary,
   );
 
-  static TextStyle get buttonPillCaps => const TextStyle(
+  static TextStyle get buttonPillCaps => TextStyle(
     fontFamily: uiFamily,
     fontSize: 13,
     fontWeight: FontWeight.w700,

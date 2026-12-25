@@ -157,6 +157,23 @@ void main() {
     expect(await repo.following(), isEmpty);
     expect((await repo.profile()).stats, isEmpty);
     await repo.showUpcoming();
-    expect(traktPaths, isEmpty);
+    // Public lists (trending, related) may feed recommendations; nothing
+    // that needs the user's Trakt account is called.
+    expect(
+        traktPaths.where((p) =>
+            p.startsWith('/recommendations') ||
+            p.startsWith('/users/') ||
+            p.startsWith('/calendars/') ||
+            p.startsWith('/sync/')),
+        isEmpty);
+  });
+
+  test('for you: Trakt picks that match the quiz taste come first', () async {
+    final repo = await build(connected: true);
+    repo.appState.saveTaste(genres: ['Drama']);
+    final top = await repo.topForYou();
+    // Better Call Saul is Trakt's pick; the tracked list is empty, so it
+    // isn't excluded and leads the rail.
+    expect(top.first.id, 'series-273181');
   });
 }

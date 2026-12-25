@@ -6,7 +6,7 @@ import '../theme/tokens.dart';
 /// Swipe-to-toggle-watched (Task 2).
 ///
 /// Right-to-left on an unwatched row marks it watched — the row slides left
-/// revealing a red ring + checkmark that fills toward the threshold.
+/// revealing a ring + checkmark in the app's tint that fills toward the threshold.
 /// Left-to-right un-watches: on a watched row it un-watches that episode;
 /// on an unwatched row it reveals the previously watched episode (label
 /// from [previousLabel]) and [onUndoPrevious] un-watches it — the rescue
@@ -111,7 +111,7 @@ class _SwipeToWatchState extends State<SwipeToWatch>
           Positioned.fill(
             child: Container(
               color: Color.lerp(Colors.transparent,
-                  AppColors.love.withValues(alpha: 0.16), progress),
+                  AppColors.accent.withValues(alpha: 0.28), progress),
               alignment:
                   rightward ? Alignment.centerLeft : Alignment.centerRight,
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
@@ -131,7 +131,7 @@ class _SwipeToWatchState extends State<SwipeToWatch>
                         children: [
                           Text('UNWATCH',
                               style: AppTextStyles.microCaps
-                                  .copyWith(color: AppColors.love)),
+                                  .copyWith(color: AppColors.accentAlt)),
                           Text(widget.previousLabel!,
                               style: AppTextStyles.rowTitleList),
                         ],
@@ -152,8 +152,8 @@ class _SwipeToWatchState extends State<SwipeToWatch>
   }
 }
 
-/// TV Time-style red ring: outline circle whose glyph scales in with drag
-/// progress; when armed (past threshold) the ring fills solid red.
+/// TV Time-style ring in the app's tint: outline circle whose glyph scales in
+/// with drag progress; when armed (past threshold) the ring fills solid.
 class _RingCheck extends StatelessWidget {
   final double progress;
   final bool armed;
@@ -172,12 +172,13 @@ class _RingCheck extends StatelessWidget {
       height: AppLayout.checkCircle,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: armed ? AppColors.love : Colors.transparent,
-        border: Border.all(color: AppColors.love, width: 3),
+        color: armed ? AppColors.accent : Colors.transparent,
+        border: Border.all(
+            color: armed ? AppColors.accent : AppColors.accentAlt, width: 3),
         boxShadow: armed
             ? [
                 BoxShadow(
-                    color: AppColors.love.withValues(alpha: 0.5),
+                    color: AppColors.accent.withValues(alpha: 0.5),
                     blurRadius: 14),
               ]
             : const [],
@@ -188,7 +189,7 @@ class _RingCheck extends StatelessWidget {
           opacity: progress,
           child: Icon(
             undo ? Icons.undo : Icons.check,
-            color: armed ? Colors.white : AppColors.love,
+            color: armed ? AppColors.accentInk : AppColors.accentAlt,
             size: 24,
           ),
         ),

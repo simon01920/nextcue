@@ -48,7 +48,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
             future: repo.movieWatchlist(),
             builder: (context, snap) {
               if (!snap.hasData) {
-                return const Center(
+                return Center(
                   child: SizedBox(
                     width: 32,
                     height: 32,

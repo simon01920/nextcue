@@ -104,6 +104,9 @@ class MediaTitle {
   final List<SeasonRef> seasons;
   final List<String> alsoWatchedPosters;
 
+  /// The (latest) network or streaming service, "Netflix", "TOKYO MX".
+  final String? network;
+
   const MediaTitle({
     required this.id,
     required this.kind,
@@ -121,6 +124,7 @@ class MediaTitle {
     this.cast = const [],
     this.seasons = const [],
     this.alsoWatchedPosters = const [],
+    this.network,
   });
 
   bool get isShow => kind == MediaKind.show;

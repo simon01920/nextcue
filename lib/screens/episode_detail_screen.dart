@@ -36,7 +36,7 @@ class EpisodeDetailScreen extends StatelessWidget {
           future: repo.titleById(titleId),
           builder: (context, snap) {
             if (!snap.hasData) {
-              return const Center(
+              return Center(
                   child: CircularProgressIndicator(color: AppColors.accent));
             }
             final title = snap.data!;
@@ -573,7 +573,7 @@ class _EpisodeInfo extends StatelessWidget {
           Row(
             children: [
               for (var i = 0; i < 5; i++)
-                const Icon(Icons.star, size: 14, color: AppColors.accent),
+                Icon(Icons.star, size: 14, color: AppColors.accent),
               const SizedBox(width: AppSpacing.xs),
               Text('${ep.rating ?? 4.7}/5', style: AppTextStyles.subtitle),
             ],
@@ -735,8 +735,8 @@ class _DiscussionThreadState extends State<_DiscussionThread> {
                     style: AppTextStyles.subtitle);
               }
               if (!snap.hasData) {
-                return const Padding(
-                  padding: EdgeInsets.all(AppSpacing.lg),
+                return Padding(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
                   child: Center(
                     child: SizedBox(
                       width: 24,

@@ -6,11 +6,13 @@ import 'package:provider/provider.dart';
 import '../data/repository.dart';
 import '../models/models.dart';
 import '../services/auth_service.dart';
+import '../services/profile_api.dart';
 import '../state/app_state.dart';
 import '../theme/tokens.dart';
 import '../widgets/brand.dart';
 import '../widgets/common.dart';
 import '../widgets/poster.dart';
+import '../widgets/profile_avatar.dart';
 import '../widgets/vhs_shelf.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -21,7 +23,6 @@ class ProfileScreen extends StatelessWidget {
     final auth = context.watch<AuthController>();
     final appState = context.watch<AppState>();
     final account = auth.account;
-    final seeded = auth.isSeededProfile;
 
     // Real numbers derived from the account's tracked state (est. 24 min
     // per episode, 110 min per movie).
@@ -56,9 +57,9 @@ class ProfileScreen extends StatelessWidget {
           builder: (context, snap) {
             final p = _isTrakt(snap.data) ? snap.data : null;
             return _CountsBar(
-              following: p?.following ?? (seeded ? 11 : 0),
-              followers: p?.followers ?? (seeded ? 18 : 0),
-              comments: p?.comments ?? (seeded ? 39 : 0),
+              following: p?.following ?? 0,
+              followers: p?.followers ?? 0,
+              comments: p?.comments ?? 0,
             );
           },
         ),
@@ -108,9 +109,10 @@ class ProfileScreen extends StatelessWidget {
                         t['movieMinutes']!));
           },
         ),
-        SectionHeader('Shows', onMore: () => context.go('/shows/watchlist')),
+        SectionHeader('Shows', onMore: () => context.push('/profile/library/shows')),
         _IdsRail(ids: trackedShows, emptyHint: 'Track shows to see them here'),
-        SectionHeader('Movies', onMore: () => context.go('/movies/watchlist')),
+        SectionHeader('Movies',
+            onMore: () => context.push('/profile/library/movies')),
         _IdsRail(
             ids: trackedMovies, emptyHint: 'Track movies to see them here'),
         const SizedBox(height: AppSpacing.xl),
@@ -129,11 +131,24 @@ class _Header extends StatelessWidget {
   const _Header({required this.name});
   @override
   Widget build(BuildContext context) {
+    final info = context.watch<ProfileApi>().info;
     return SizedBox(
       height: 260,
       child: Stack(
         children: [
-          const Positioned.fill(child: Poster(radius: 0)),
+          Positioned.fill(child: Poster(imageAsset: info.coverUrl, radius: 0)),
+          if (info.coverUrl != null)
+            const Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.center,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.transparent, Colors.black87],
+                  ),
+                ),
+              ),
+            ),
           Positioned(
             top: AppSpacing.sm,
             left: AppSpacing.md,
@@ -142,9 +157,9 @@ class _Header extends StatelessWidget {
               child: Container(
                 width: 40,
                 height: 40,
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                     color: AppColors.accent, shape: BoxShape.circle),
-                child: const Icon(Icons.notifications,
+                child: Icon(Icons.notifications,
                     color: AppColors.accentInk, size: 22),
               ),
             ),
@@ -167,8 +182,7 @@ class _Header extends StatelessWidget {
                 Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    CircleAvatar(
-                        radius: 32, backgroundColor: AppColors.surface),
+                    ProfileAvatar(url: info.avatarUrl, name: name),
                     const Positioned(
                       right: -2,
                       bottom: -2,

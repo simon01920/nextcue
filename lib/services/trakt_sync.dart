@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../state/app_state.dart';
+import 'rate_limiter.dart';
 import 'trakt_api.dart';
 import 'trakt_ids.dart';
 
@@ -83,6 +85,18 @@ class TraktSync extends ChangeNotifier implements UserEditSink {
   bool get busy => _flushing || _pulling;
   bool enabled(TraktCategory c) => _enabled[c]!;
 
+  /// Auto-sync (default on): edits go to Trakt within seconds, and Trakt is
+  /// pulled on connect, on app open and every 15 minutes. Off: nothing
+  /// syncs until the user taps Sync now (edits wait in the outbox).
+  bool get autoSync => _autoSync;
+  bool _autoSync = true;
+  Future<void> setAutoSync(bool on) async {
+    _autoSync = on;
+    notifyListeners();
+    await _prefs?.setBool(_k('auto'), on);
+    if (on) unawaited(pull());
+  }
+
   String _k(String k) => 'nextcue.trakt.$_uid.$k';
 
   /// Loads this account's outbox, switches and sync state.
@@ -102,8 +116,21 @@ class TraktSync extends ChangeNotifier implements UserEditSink {
     for (final c in TraktCategory.values) {
       _enabled[c] = saved[c.name] as bool? ?? defaults[c]!;
     }
+    _autoSync = prefs.getBool(_k('auto')) ?? true;
     final last = prefs.getInt(_k('lastSync'));
     lastSync = last == null ? null : DateTime.fromMillisecondsSinceEpoch(last);
+    lastError = null;
+    limits.clear();
+    notifyListeners();
+  }
+
+  /// Signed out, or an account that may not sync (the demo): stop syncing
+  /// without touching the previous account's saved sync state.
+  void unbind() {
+    _timer?.cancel();
+    _timer = null;
+    _uid = null;
+    _outbox.clear();
     lastError = null;
     limits.clear();
     notifyListeners();
@@ -164,6 +191,7 @@ class TraktSync extends ChangeNotifier implements UserEditSink {
       if (rating != null) 'r': rating,
     });
     _saveOutbox();
+    if (!_autoSync) return;
     _timer ??= Timer(flushDelay, () {
       _timer = null;
       unawaited(flush());
@@ -298,9 +326,10 @@ class TraktSync extends ChangeNotifier implements UserEditSink {
   }
 
   /// Sends the outbox: one request per category and direction.
-  Future<void> flush() async {
+  Future<void> flush({bool force = false}) async {
     _timer?.cancel();
     _timer = null;
+    if (!_autoSync && !force) return;
     if (_flushing || _outbox.isEmpty || !isConnected()) return;
     _flushing = true;
     notifyListeners();
@@ -325,8 +354,8 @@ class TraktSync extends ChangeNotifier implements UserEditSink {
       lastError = null;
     } on TraktException catch (e) {
       lastError = e.message; // kept in the outbox for the next try
-    } catch (_) {
-      lastError = 'Could not reach Trakt.';
+    } catch (e, st) {
+      lastError = _describe(e, st);
     } finally {
       _sending.clear();
       _flushing = false;
@@ -562,10 +591,15 @@ class TraktSync extends ChangeNotifier implements UserEditSink {
   /// unless [force].
   Future<void> pull({bool force = false}) async {
     if (_uid == null || _pulling || !isConnected()) return;
+    if (!_autoSync && !force) return;
+    // Trakt calls are slow; if the user signs into another account meanwhile,
+    // this account's Trakt lists must not land in the new one.
+    final uid = _uid;
+    bool stale() => _uid != uid || state.uid != uid;
     _pulling = true;
     notifyListeners();
     try {
-      await flush();
+      await flush(force: force);
       final act = await api.get('/sync/last_activities', signedIn: true)
           as Map<String, dynamic>?;
       final stamp = act?['all'] as String? ?? '';
@@ -573,8 +607,11 @@ class TraktSync extends ChangeNotifier implements UserEditSink {
       final first = !(p.getBool(_k('imported')) ?? false);
       if (force || first || stamp != p.getString(_k('activity'))) {
         for (final c in TraktCategory.values.where(enabled)) {
-          await _merge(c, await remote(c), first);
+          final items = await remote(c);
+          if (stale()) return;
+          await _merge(c, items, first);
         }
+        if (stale()) return;
         await p.setBool(_k('imported'), true);
         await p.setString(_k('activity'), stamp);
       }
@@ -583,13 +620,26 @@ class TraktSync extends ChangeNotifier implements UserEditSink {
       lastError = null;
     } on TraktException catch (e) {
       lastError = e.message;
-    } catch (_) {
-      lastError = 'Could not reach Trakt.';
+    } catch (e, st) {
+      lastError = _describe(e, st);
     } finally {
       _pulling = false;
       notifyListeners();
     }
-    await flush(); // what the first merge queued for Trakt
+    await flush(force: force); // what the first merge queued for Trakt
+  }
+
+  /// A readable reason for a failed sync. Only network failures are
+  /// "could not reach"; anything else is logged so it can't hide again.
+  static String _describe(Object e, StackTrace st) {
+    if (e is TimeoutException || e is http.ClientException) {
+      return 'Could not reach Trakt. Check your connection and try again.';
+    }
+    if (e is RateLimitedException) {
+      return 'Too many requests right now. Sync will retry shortly.';
+    }
+    debugPrint('Trakt sync failed: $e\n$st');
+    return 'Sync hit a problem (${e.runtimeType}). It will retry automatically.';
   }
 
   @override

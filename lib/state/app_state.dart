@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/cloud_sync.dart';
+import '../theme/tokens.dart';
 
 /// Per-show tracking status, mirroring the source app's overflow-menu states.
 enum TrackStatus { watching, planToWatch, stopped, completed }
@@ -66,6 +67,11 @@ class AppState extends ChangeNotifier {
   ThemeMode _themeMode = ThemeMode.dark;
   final Set<String> _watchedEpisodes = {};
   final Set<String> _favorites = {};
+  final Set<String> _services = {}; // streaming services the user has
+  final Set<String> _hiddenNetworks = {}; // Upcoming network filter
+  bool _upcomingHideWatched = false;
+  bool _cloudReady = true;
+  Map<String, dynamic> _taste = const {};
   final Map<String, int> _episodeRatings = {};
   final Map<String, String> _reactions = {};
   final Map<String, String> _devices = {}; // episodeId -> device label
@@ -85,7 +91,7 @@ class AppState extends ChangeNotifier {
   String _k(String key) => 'bingely.$_uid.$key';
 
   /// Bind this state to an account and load its persisted data.
-  Future<void> bind(String uid, {bool seedDemo = false}) async {
+  Future<void> bind(String uid) async {
     // Writes still queued for the previous account must land under *its*
     // namespace before the uid changes.
     await _flush();
@@ -96,18 +102,7 @@ class AppState extends ChangeNotifier {
     final p = _prefs!;
     _loadFromPrefs(p);
     _loadBase(p);
-
-    // Seed the claimed profile's account once: Your Lie in April tracked
-    // as watching with S1E1–E11 watched (matching the recon snapshot).
-    if (seedDemo && !(p.getBool(_k('seeded')) ?? false)) {
-      _statuses['series-279830'] = TrackStatus.watching;
-      for (var e = 1; e <= 11; e++) {
-        _addWatched('series-279830:1:$e');
-      }
-      await p.setBool(_k('seeded'), true);
-      _dirty.addAll(const ['statuses', 'watched']);
-      await _flush();
-    }
+    _cloudReady = cloud == null;
     // A new account: screens memoize on [revision], so it must move or they
     // keep showing the previous account's lists.
     revision++;
@@ -119,14 +114,29 @@ class AppState extends ChangeNotifier {
     unawaited(_syncCloud());
   }
 
-  void _loadFromPrefs(SharedPreferences p) => _loadFrom((key) => switch (key) {
-        'watched' || 'favorites' => p.getStringList(_k(key)),
-        'themeMode' => p.getInt(_k(key)),
-        _ => p.getString(_k(key)),
-      });
+  void _loadFromPrefs(SharedPreferences p) {
+    _loadFrom((key) => switch (key) {
+          'watched' || 'favorites' => p.getStringList(_k(key)),
+          'themeMode' => p.getInt(_k(key)),
+          _ => p.getString(_k(key)),
+        });
+    // Kept on this device only, so a cloud merge ([_loadFrom]) leaves them be.
+    _services
+      ..clear()
+      ..addAll(p.getStringList(_k('services')) ?? const []);
+    _hiddenNetworks
+      ..clear()
+      ..addAll(p.getStringList(_k('hiddenNetworks')) ?? const []);
+    _upcomingHideWatched = p.getBool(_k('upcomingHideWatched')) ?? false;
+    try {
+      _taste = jsonDecode(p.getString(_k('taste')) ?? '{}') as Map<String, dynamic>;
+    } catch (_) {
+      _taste = const {};
+    }
+  }
 
-  /// Loads every field from [read] (a key's value in its stored form: a
-  /// string list, a JSON string, or the theme index).
+  /// Loads every synced field ([persistedKeys]) from [read] (a key's value in
+  /// its stored form: a string list, a JSON string, or the theme index).
   void _loadFrom(Object? Function(String key) read) {
     List<String> list(String k) => (read(k) as List?)?.cast<String>() ?? const [];
     Map<String, dynamic> map(String k) =>
@@ -313,7 +323,7 @@ class AppState extends ChangeNotifier {
   /// Merges with the cloud copy (see [_base]): uploads this device's
   /// changes, takes in other devices'. One at a time; a call during a sync
   /// runs another round after it.
-  Future<void> _syncCloud() {
+  Future<void> _syncCloud([int attempt = 0]) {
     if (cloud == null || _uid == 'anon') return Future.value();
     final running = _syncing;
     if (running != null) {
@@ -324,7 +334,7 @@ class AppState extends ChangeNotifier {
       try {
         do {
           _syncAgain = false;
-          await _syncOnce();
+          await _syncOnce(attempt);
         } while (_syncAgain);
       } finally {
         _syncing = null;
@@ -332,7 +342,7 @@ class AppState extends ChangeNotifier {
     }();
   }
 
-  Future<void> _syncOnce([int attempt = 0]) async {
+  Future<void> _syncOnce(int attempt) async {
     final c = cloud!;
     final uid = _uid;
     if (_prefs == null || uid == 'anon') return;
@@ -376,6 +386,8 @@ class AppState extends ChangeNotifier {
       _syncAgain = true;
       return;
     }
+    final firstMerge = !_cloudReady;
+    _cloudReady = true;
     if (toLocal.isNotEmpty) {
       _loadFrom((k) {
         final v = toLocal[k];
@@ -384,6 +396,8 @@ class AppState extends ChangeNotifier {
       _dirty.addAll(toLocal.keys);
       _scheduleSave();
       revision++;
+      notifyListeners();
+    } else if (firstMerge) {
       notifyListeners();
     }
     final p = _prefs!;
@@ -398,7 +412,7 @@ class AppState extends ChangeNotifier {
     final wait = Duration(seconds: 15 << attempt.clamp(0, 5)); // ≤ 8 min
     _pullRetry?.cancel();
     _pullRetry = Timer(wait, () {
-      if (uid == _uid) unawaited(_syncOnce(attempt + 1));
+      if (uid == _uid) unawaited(_syncCloud(attempt + 1));
     });
   }
 
@@ -478,6 +492,8 @@ class AppState extends ChangeNotifier {
           await p.setStringList(_k(key), _watchedEpisodes.toList());
         case 'favorites':
           await p.setStringList(_k(key), _favorites.toList());
+        case 'services':
+          await p.setStringList(_k(key), _services.toList());
         case 'themeMode':
           await p.setInt(_k(key), _themeMode.index);
         default:
@@ -535,6 +551,18 @@ class AppState extends ChangeNotifier {
 
   void setThemeMode(ThemeMode m) =>
       _mutate(const ['themeMode'], () => _themeMode = m);
+
+  /// Device-wide tint (Settings > App). Applied before the first frame from
+  /// [accentKey]; the app rebuilds every widget when it changes.
+  static const accentKey = 'nextcue.accent';
+  AccentChoice get accent => AppColors.accentChoice;
+  Future<void> setAccent(AccentChoice c) async {
+    if (!AppColors.applyAccent(c)) return;
+    revision++;
+    notifyListeners();
+    _prefs ??= await SharedPreferences.getInstance();
+    await _prefs!.setString(accentKey, c.name);
+  }
 
   // Watched episodes -----------------------------------------------------
   bool isWatched(String episodeId) => _watchedEpisodes.contains(episodeId);
@@ -675,6 +703,81 @@ class AppState extends ChangeNotifier {
   }
 
   List<String> get favoriteIds => _favorites.toList();
+
+  /// Streaming services the user subscribes to (JustWatch names).
+  Set<String> get services => Set.unmodifiable(_services);
+
+  /// Upcoming display options (this device; Settings > Upcoming).
+  Set<String> get hiddenNetworks => Set.unmodifiable(_hiddenNetworks);
+  bool get upcomingHideWatched => _upcomingHideWatched;
+  void toggleNetwork(String network) {
+    if (!_hiddenNetworks.remove(network)) _hiddenNetworks.add(network);
+    _localChange(() => _prefs?.setStringList(
+        _k('hiddenNetworks'), _hiddenNetworks.toList()));
+  }
+
+  void showAllNetworks() {
+    _hiddenNetworks.clear();
+    _localChange(() => _prefs?.remove(_k('hiddenNetworks')));
+  }
+
+  void setUpcomingHideWatched(bool on) {
+    _upcomingHideWatched = on;
+    _localChange(() => _prefs?.setBool(_k('upcomingHideWatched'), on));
+  }
+
+  /// Whether this account's cloud copy has been merged (or there is none):
+  /// until then an empty library may just not have arrived yet.
+  bool get cloudReady => _cloudReady;
+
+  /// Taste quiz answers (this device): genres and titles the user loves.
+  bool get tasteAsked => _taste['asked'] == true;
+  List<String> get tasteGenres =>
+      List<String>.from(_taste['genres'] as List? ?? const []);
+  List<String> get tasteSeeds =>
+      List<String>.from(_taste['seeds'] as List? ?? const []);
+
+  /// Titles the user said are not for them (taste profile).
+  List<String> get tasteDisliked =>
+      List<String>.from(_taste['disliked'] as List? ?? const []);
+
+  /// Saves the quiz ([genres]/[seeds] empty when skipped).
+  void saveTaste({List<String> genres = const [], List<String> seeds = const []}) =>
+      _putTaste({..._taste, 'asked': true, 'genres': genres, 'seeds': seeds});
+
+  void setTasteGenres(List<String> genres) =>
+      _putTaste({..._taste, 'asked': true, 'genres': genres});
+
+  /// Marks [titleId] loved (true), not for me (false) or neither (null).
+  void setTasteOpinion(String titleId, bool? loved) {
+    final seeds = tasteSeeds..remove(titleId);
+    final disliked = tasteDisliked..remove(titleId);
+    if (loved == true) seeds.insert(0, titleId);
+    if (loved == false) disliked.insert(0, titleId);
+    _putTaste({..._taste, 'asked': true, 'seeds': seeds, 'disliked': disliked});
+  }
+
+  void _putTaste(Map<String, dynamic> taste) {
+    _taste = taste;
+    _localChange(() => _prefs?.setString(_k('taste'), jsonEncode(_taste)));
+  }
+
+  void _localChange(Future<Object?>? Function() save) {
+    revision++;
+    notifyListeners();
+    unawaited(save());
+  }
+  bool hasService(String name) => _services.contains(name);
+  // shortcut: saved on this device only until firestore.rules (which lists
+  // 'services') is deployed; then treat it like 'favorites' in persistedKeys,
+  // _rawValue, decodeSynced and _loadFrom.
+  void toggleService(String name) {
+    if (!_services.remove(name)) _services.add(name);
+    _dirty.add('services');
+    revision++;
+    notifyListeners();
+    _scheduleSave();
+  }
 
   // Ratings / reactions ---------------------------------------------------
 
@@ -856,6 +959,17 @@ class AppState extends ChangeNotifier {
       .map((e) => e.key)
       .toList();
   List<String> get trackedIds => _statuses.keys.toList();
+
+  /// Removes [titleId] from the library: its status and its shelf tape and,
+  /// when [withWatchHistory], every episode of it marked watched.
+  void removeTitle(String titleId, {bool withWatchHistory = false}) {
+    if (withWatchHistory) {
+      setManyWatched(
+          _watchedEpisodes.where((e) => _titleOf(e) == titleId).toList(), false);
+    }
+    if (_favorites.contains(titleId)) toggleFavorite(titleId);
+    setStatus(titleId, null);
+  }
   Map<String, TrackStatus> get statuses => Map.unmodifiable(_statuses);
 
   // Artwork overrides ------------------------------------------------------

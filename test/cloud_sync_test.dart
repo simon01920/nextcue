@@ -102,6 +102,52 @@ void main() {
     expect(s.watchedCountFor('series-1'), 20);
   });
 
+  test('a cloud merge leaves the settings kept on this device alone', () async {
+    final cloud = FakeCloud();
+    final a = AppState(cloud: cloud, cloudDebounce: Duration.zero);
+    await a.bind('u1');
+    a.toggleService('Netflix');
+    a.toggleNetwork('HBO');
+    a.setUpcomingHideWatched(true);
+    a.saveTaste(genres: ['Drama'], seeds: ['series-1']);
+    await a.syncNow();
+    expect(cloud.docs['u1']!.keys.toSet(), AppState.persistedKeys.toSet(),
+        reason: 'the database rules refuse any other field');
+
+    // Another device adds a show; taking it in reloads the synced fields.
+    cloud.docs['u1']!['statuses'] = '{"series-9":"watching"}';
+    await a.syncNow();
+    expect(a.trackedIds, ['series-9']);
+    expect(a.services, {'Netflix'});
+    expect(a.hiddenNetworks, {'HBO'});
+    expect(a.upcomingHideWatched, isTrue);
+    expect(a.tasteGenres, ['Drama']);
+
+    // And another account on the same device starts without them.
+    await a.bind('u2');
+    expect(a.services, isEmpty);
+    expect(a.hiddenNetworks, isEmpty);
+    expect(a.tasteAsked, isFalse);
+  });
+
+  test('cloudReady waits for a real answer (the taste quiz depends on it)',
+      () async {
+    final cloud = FakeCloud()..docs['u1'] = {'watched': ['series-1:1:1']};
+    final a = AppState(cloud: cloud, cloudDebounce: Duration.zero);
+    cloud.offline = true;
+    await a.bind('u1');
+    await _settle();
+    expect(a.cloudReady, isFalse,
+        reason: 'an existing account must not look new while offline');
+    cloud.offline = false;
+    var told = 0;
+    a.addListener(() => told++);
+    await a.syncNow();
+    expect(a.cloudReady, isTrue);
+    expect(told, greaterThan(0));
+    a.dispose();
+  });
+
   test('offline at sign-in: nothing is uploaded over the cloud copy',
       () async {
     final cloud = FakeCloud()

@@ -14,6 +14,7 @@ rules_version = '2';
 //                           optional (writes merge only the changed keys):
 //       watched      list<string>  watched episode ids
 //       favorites    list<string>  favourite title ids
+//       services     list<string>  streaming services the user has
 //       themeMode    int           0..2
 //       ratings, reactions, devices, favChars, lastWatched, watchedAt,
 //       statuses, posters, banners:
@@ -53,10 +54,11 @@ service cloud.firestore {
         && s.keys().hasOnly([
              'watched', 'favorites', 'ratings', 'reactions', 'devices',
              'favChars', 'lastWatched', 'watchedAt', 'statuses', 'posters',
-             'banners', 'themeMode'
+             'banners', 'themeMode', 'services'
            ])
         && (!('watched' in s) || isIdList(s.watched))
         && (!('favorites' in s) || (s.favorites is list && s.favorites.size() <= 100))
+        && (!('services' in s) || (s.services is list && s.services.size() <= 100))
         && (!('themeMode' in s) || (s.themeMode is int && s.themeMode >= 0 && s.themeMode <= 2))
         && (!('ratings' in s) || isJsonField(s.ratings))
         && (!('reactions' in s) || isJsonField(s.reactions))

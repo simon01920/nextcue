@@ -58,6 +58,8 @@ test('connect exchanges the PKCE code and stores encrypted tokens', async () => 
   const sent = calls.find((c) => c.path === '/oauth/token').body;
   assert.equal(sent.code_verifier, 'v');
   assert.equal(sent.grant_type, 'authorization_code');
+  // Without a real User-Agent Trakt's Cloudflare returns a 403 HTML page.
+  assert.match(calls.find((c) => c.path === '/oauth/token').headers['User-Agent'], /^NextCue\//);
   assert.equal(sent.client_secret, undefined, 'PKCE needs no secret');
   const row = store.getTrakt('u1');
   assert.ok(!row.tokens.includes('access-1') && !row.tokens.includes('refresh-1'));
@@ -167,4 +169,30 @@ test('disconnect revokes at Trakt and forgets the tokens, even if revoke fails',
   assert.equal(calls.at(-1).body.token, 'access-1');
   assert.equal(store.getTrakt('u1'), null);
   await b.disconnect('u1'); // not connected: no error
+});
+
+test('a Cloudflare block page is an outage, not a revoked token', async () => {
+  const page = '<!DOCTYPE html><html>blocked</html>';
+  let blocked = false;
+  const store = openStore(':memory:');
+  const b = traktBroker({
+    store, clientId: 'cid', key: KEY, now: () => NOW + (blocked ? 7 * DAY : 0),
+    fetchImpl: async (url, init) => {
+      const path = new URL(url).pathname;
+      if (blocked) return { status: 403, text: async () => page };
+      const [status, json] = path === '/oauth/token' ? tokenReply(1) : settings();
+      return { status, text: async () => JSON.stringify(json) };
+    },
+  });
+  await b.connect('u1', { code: 'c', codeVerifier: 'v', redirectUri: 'nextcue://trakt' });
+  blocked = true;
+  await assert.rejects(b.token('u1'), (e) => e.status === 502);
+  assert.ok(store.getTrakt('u1'), 'tokens kept');
+});
+
+test('a Trakt account at its connected-app limit gets the app_limit code', async () => {
+  const { b } = broker({ '/oauth/token': () => [420, { error: 'account_limit' }] });
+  await assert.rejects(
+    b.connect('u1', { code: 'c', codeVerifier: 'v', redirectUri: 'nextcue://trakt' }),
+    (e) => e.status === 420 && e.message === 'app_limit');
 });

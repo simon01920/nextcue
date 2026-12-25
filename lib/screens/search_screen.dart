@@ -14,7 +14,7 @@ import '../widgets/poster.dart';
 class SearchScreen extends StatefulWidget {
   /// Typing pause before a search is sent: a word typed at normal speed
   /// becomes one request instead of one per keystroke.
-  static const Duration searchDelay = Duration(milliseconds: 450);
+  static const Duration searchDelay = Duration(milliseconds: 300);
 
   /// Shorter queries are not sent: one letter matches half the catalogue,
   /// costs a request and is never what the user is looking for.
@@ -96,7 +96,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     // query loads instead of flashing a spinner per word.
                     if (snap.connectionState != ConnectionState.done &&
                         !snap.hasData) {
-                      return const Center(
+                      return Center(
                         child: SizedBox(
                           width: 28,
                           height: 28,

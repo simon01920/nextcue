@@ -198,9 +198,11 @@ class _ProgressPanelState extends State<ProgressPanel> {
             )
           else
             Text(
-              state?.kind == TapeStateKind.completed || isMovie
-                  ? 'Watched. Be kind, rewind.'
-                  : 'All caught up.',
+              state == null
+                  ? ''
+                  : state.kind == TapeStateKind.completed || isMovie
+                      ? 'Watched. Be kind, rewind.'
+                      : 'All caught up.',
               style: AppTextStyles.subtitle
                   .copyWith(color: AppColors.textSecondary),
             ),

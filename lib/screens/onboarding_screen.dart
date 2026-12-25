@@ -180,14 +180,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   const SizedBox(height: AppSpacing.md),
                   Center(
                     child: Text.rich(
-                      const TextSpan(
+                      TextSpan(
                         text: 'By continuing, you agree to our ',
                         children: [
                           TextSpan(
                               text: 'Terms',
                               style:
                                   TextStyle(color: AppColors.accentAlt)),
-                          TextSpan(text: ' and '),
+                          const TextSpan(text: ' and '),
                           TextSpan(
                               text: 'Privacy Policy',
                               style:

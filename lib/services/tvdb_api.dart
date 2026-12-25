@@ -50,11 +50,23 @@ class TvdbApi {
   /// How long each endpoint class stays fresh. Artwork and episode lists
   /// change rarely; trending shifts through the day.
   static Duration ttlFor(String path) {
+    // An IMDb -> TVDB id mapping never changes.
+    if (path.startsWith('/search/remoteid')) return const Duration(days: 90);
     if (path.startsWith('/search')) return const Duration(hours: 12);
     if (path.contains('/filter')) return const Duration(hours: 6);
-    if (path.contains('/artworks')) return const Duration(days: 7);
+    if (path.contains('/artworks')) return const Duration(days: 30);
     return const Duration(hours: 24);
   }
+
+  /// How long past [ttlFor] an old answer still shows while it refreshes.
+  /// Titles and artwork: always. Episode lists, search and trending: one
+  /// more lifetime, then the caller waits, so a new episode isn't missed.
+  static Duration _swrFor(String path) =>
+      path.contains('/episodes') ||
+              path.startsWith('/search') ||
+              path.contains('/filter')
+          ? ttlFor(path)
+          : ApiCache.defaultMaxStale;
 
   Future<Map<String, dynamic>> _get(
     String path, [
@@ -68,10 +80,8 @@ class TvdbApi {
     final body = await cache.through(
       key: uri.toString(),
       ttl: ttlFor(path),
+      staleWhileRevalidate: _swrFor(path),
       fetch: () => _fetchRaw(path, uri),
-      // Expired metadata shows at once and refreshes behind the scenes;
-      // episode lists stay blocking so a newly aired episode is never late.
-      revalidate: !path.contains('/episodes'),
     );
     return jsonDecode(body) as Map<String, dynamic>;
   }

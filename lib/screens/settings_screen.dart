@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/api_cache.dart';
 import '../services/auth_service.dart';
+import '../services/demo_seed.dart' show demoEmail;
 import '../services/trakt_api.dart';
 import '../services/trakt_auth.dart';
 import '../services/trakt_sync.dart';
@@ -14,6 +16,7 @@ import '../state/app_state.dart';
 import '../theme/tokens.dart';
 import '../widgets/common.dart';
 import '../widgets/password_rules.dart';
+import '../widgets/trakt_widgets.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -25,7 +28,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _tab = 0;
   bool _displayLanguage = false;
   bool _private = false;
-  bool _hideWatched = false;
 
   @override
   Widget build(BuildContext context) {
@@ -66,26 +68,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
         if (account?.hasPassword ?? false)
           _navRow('Change password', onTap: _changePassword),
         const Divider(height: AppSpacing.xxl),
-        _sectionHeaderRow('Social Networks'),
-        _navRow('Edit linked accounts'),
+        _sectionHeaderRow('Connected apps'),
         if (trakt.isConfigured) ...[
-          const Divider(height: AppSpacing.xxl),
-          _sectionHeaderRow('Trakt'),
-          if (trakt.connected) ...[
-            _labelValue('Connected as', trakt.username ?? 'your Trakt account'),
-            ..._traktSyncRows(context.watch<TraktSync>()),
-            _navRow('Disconnect Trakt',
-                sub: 'Your history on Trakt stays there.',
-                onTap: _disconnectTrakt),
-          ] else
-            _navRow('Connect Trakt',
-                sub: 'Connect once and it works on every device you sign '
-                    'in on.',
-                onTap: _connectTrakt),
-        ],
+          if (trakt.connected)
+            TraktConnectedCard(
+              username: trakt.username,
+              sync: context.watch<TraktSync>(),
+              categoryLabels: _categoryLabels,
+              onDisconnect: _disconnectTrakt,
+            )
+          else
+            TraktConnectCard(
+              onConnect: _connectTrakt,
+              blockedReason: account?.email == demoEmail &&
+                      !TraktAuth.simulateAppLimit // preview builds only
+                  ? 'Trakt isn\'t available on the demo account. Create your '
+                      'own account to connect it.'
+                  : null,
+            ),
+          if (account?.email != demoEmail)
+            _navRow('Import from other apps',
+                sub: 'Bring your history from TV Time, Letterboxd, IMDb and '
+                    'more, through Trakt',
+                onTap: () => context.push('/settings/import')),
+        ] else
+          Text('Trakt is not set up in this build.',
+              style: AppTextStyles.subtitle),
         const Divider(height: AppSpacing.xxl),
-        _sectionHeaderRow('Subscription Services'),
-        _navRow('Edit your subscription services'),
+        _sectionHeaderRow('Streaming services', beta: true),
+        _navRow('My services',
+            sub: context.watch<AppState>().services.isEmpty
+                ? 'Pick the services you have'
+                : context.watch<AppState>().services.join(', '),
+            onTap: () => context.push('/settings/services')),
         const Divider(height: AppSpacing.xxl),
         _sectionHeaderRow('Privacy'),
         _labelValue('Read Privacy & Legal', ''),
@@ -123,6 +138,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } else {
       try {
         await trakt.connect();
+      } on TraktAppLimitException {
+        if (mounted) await showTraktAppLimitNotice(context);
+        return;
       } on TraktException catch (e) {
         if (mounted) _say(e.message);
         return;
@@ -144,38 +162,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     TraktCategory.dropped: ('Stopped shows', 'Shown as "dropped" on Trakt'),
     TraktCategory.favorites: ('Favorites shelf', 'Your favorites on Trakt'),
   };
-
-  List<Widget> _traktSyncRows(TraktSync sync) {
-    final last = sync.lastSync;
-    final status = sync.busy
-        ? 'Syncing…'
-        : last == null
-            ? 'Not synced yet'
-            : 'Last synced ${TimeOfDay.fromDateTime(last).format(context)}'
-                '${DateUtils.isSameDay(last, DateTime.now()) ? '' : ', ${last.day}. ${last.month}.'}';
-    return [
-      for (final c in TraktCategory.values)
-        _toggleRow(_categoryLabels[c]!.$1, _categoryLabels[c]!.$2,
-            sync.enabled(c), (v) => sync.setEnabled(c, v)),
-      for (final m in sync.limits.entries)
-        Padding(
-          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-          child: Text('${_categoryLabels[m.key]!.$1}: ${m.value}',
-              style: AppTextStyles.subtitle.copyWith(color: AppColors.error)),
-        ),
-      if (sync.lastError != null)
-        Padding(
-          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-          child: Text(sync.lastError!,
-              style: AppTextStyles.subtitle.copyWith(color: AppColors.error)),
-        ),
-      _navRow('Sync now',
-          sub: sync.pending > 0
-              ? '$status · ${sync.pending} waiting to send'
-              : status,
-          onTap: sync.busy ? () {} : () => sync.pull(force: true)),
-    ];
-  }
 
   Future<void> _disconnectTrakt() async {
     final ok = await showDialog<bool>(
@@ -354,6 +340,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ThemeMode.system, appState),
         _radioRow('Light Mode', ThemeMode.light, appState),
         _radioRow('Dark Mode', ThemeMode.dark, appState),
+        const SizedBox(height: AppSpacing.md),
+        Text('Accent colour', style: AppTextStyles.body),
+        const SizedBox(height: AppSpacing.sm),
+        _AccentPicker(
+            value: appState.accent, onChanged: (c) => appState.setAccent(c)),
         const Divider(height: AppSpacing.xxl),
         _sectionHeaderRow('Recommendations'),
         _navRow('Manage disliked shows and movies'),
@@ -377,25 +368,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _upcomingTab() {
+    final appState = context.watch<AppState>();
+    final hidden = appState.hiddenNetworks;
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.md),
       children: [
-        _sectionHeaderRow('Episodes to display'),
-        _navRow('Filter networks'),
-        _toggleRow('Hide watched episodes', '', _hideWatched,
-            (v) => setState(() => _hideWatched = v)),
+        _sectionHeaderRow('Episodes to display', beta: true),
+        _navRow('Filter networks',
+            sub: hidden.isEmpty
+                ? 'Showing every network'
+                : 'Hiding ${hidden.join(', ')}',
+            onTap: () => context.push('/settings/networks')),
+        _toggleRow(
+            'Hide watched episodes',
+            'Episodes you already marked as watched leave Upcoming',
+            appState.upcomingHideWatched,
+            appState.setUpcomingHideWatched),
       ],
     );
   }
 
-  Widget _sectionHeaderRow(String title, {String? trailing}) {
+  Widget _sectionHeaderRow(String title, {String? trailing, bool beta = false}) {
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.md, bottom: AppSpacing.sm),
       child: Row(
         children: [
           Expanded(
-              child: Text(title,
-                  style: AppTextStyles.sectionHeader.copyWith(fontSize: 18))),
+              child: Row(children: [
+            Flexible(
+                child: Text(title,
+                    style: AppTextStyles.sectionHeader.copyWith(fontSize: 18))),
+            if (beta) ...[
+              const SizedBox(width: AppSpacing.sm),
+              const BetaBadge(),
+            ],
+          ])),
           if (trailing != null)
             Text(trailing,
                 style: AppTextStyles.captionCaps
@@ -509,7 +516,7 @@ class _SettingsTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 42,
+      height: 48,
       child: Row(
         children: [
           for (var i = 0; i < _labels.length; i++)
@@ -517,21 +524,23 @@ class _SettingsTabs extends StatelessWidget {
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => onChanged(i),
-                child: Stack(
-                  alignment: Alignment.center,
+                // Label above the indicator, never under it (a Stack let
+                // the tall label line run through the underline).
+                child: Column(
                   children: [
-                    Text(_labels[i],
-                        style: i == index
-                            ? AppTextStyles.tabLabelActive
-                            : AppTextStyles.tabLabel),
-                    if (i == index)
-                      Positioned(
-                        bottom: 0,
-                        left: 0,
-                        right: 0,
-                        child: Container(
-                            height: 3, color: AppColors.textPrimary),
+                    Expanded(
+                      child: Center(
+                        child: Text(_labels[i],
+                            style: i == index
+                                ? AppTextStyles.tabLabelActive
+                                : AppTextStyles.tabLabel),
                       ),
+                    ),
+                    Container(
+                        height: 3,
+                        color: i == index
+                            ? AppColors.textPrimary
+                            : Colors.transparent),
                   ],
                 ),
               ),
@@ -612,6 +621,10 @@ class _TraktDeviceDialogState extends State<_TraktDeviceDialog> {
           _schedule(_interval);
         case 'denied':
           setState(() => _error = 'Access was denied on Trakt.');
+        case 'app_limit':
+          final host = Navigator.of(context).context;
+          Navigator.pop(context);
+          if (host.mounted) await showTraktAppLimitNotice(host);
         default:
           setState(() => _error = 'The code expired. Try again.');
       }
@@ -656,6 +669,63 @@ class _TraktDeviceDialogState extends State<_TraktDeviceDialog> {
                   mode: LaunchMode.externalApplication);
             },
             child: const Text('Copy code and open Trakt'),
+          ),
+      ],
+    );
+  }
+}
+
+/// Tint swatches (Settings > App > Theme).
+class _AccentPicker extends StatelessWidget {
+  const _AccentPicker({required this.value, required this.onChanged});
+  final AccentChoice value;
+  final ValueChanged<AccentChoice> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: AppSpacing.md,
+      runSpacing: AppSpacing.md,
+      children: [
+        for (final c in AccentChoice.values)
+          Semantics(
+            button: true,
+            selected: c == value,
+            label: '${c.label} accent',
+            excludeSemantics: true,
+            child: GestureDetector(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                onChanged(c);
+              },
+              child: SizedBox(
+                width: 64,
+                child: Column(
+                  children: [
+                    AnimatedContainer(
+                      duration: AppMotion.fast,
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: c.base,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                            color: c == value
+                                ? AppColors.textPrimary
+                                : Colors.transparent,
+                            width: 3),
+                      ),
+                      child: c == value
+                          ? Icon(Icons.check, size: 20, color: c.ink)
+                          : null,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(c == AccentChoice.purple ? 'Purple' : c.label,
+                        style: AppTextStyles.microCaps),
+                  ],
+                ),
+              ),
+            ),
           ),
       ],
     );

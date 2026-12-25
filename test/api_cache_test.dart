@@ -151,16 +151,16 @@ void main() {
     expect(calls, 5, reason: 'b, the least recently used, was dropped');
   });
 
-  test('revalidate: an expired copy comes back at once and refreshes',
+  test('stale-while-revalidate: refreshes for next time, up to its limit',
       () async {
     var now = DateTime(2026);
     final cache = ApiCache(prefs, clock: () => now);
     var version = 1;
     var calls = 0;
-    Future<String> get({bool revalidate = true}) => cache.through(
+    Future<String> get() => cache.through(
         key: 'k',
         ttl: const Duration(hours: 1),
-        revalidate: revalidate,
+        staleWhileRevalidate: ApiCache.defaultMaxStale,
         fetch: () async {
           calls++;
           return 'v${version++}';
@@ -228,5 +228,27 @@ void main() {
 
     expect(body, 'recovered');
     expect(attempts, 2, reason: 'in-flight entry must clear after a failure');
+  });
+
+  test('stale-while-revalidate answers instantly, then refreshes', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    var now = DateTime(2026, 1, 1);
+    final cache = ApiCache(prefs, clock: () => now);
+    var fetches = 0;
+    Future<String> fetch() async => 'v${++fetches}';
+    const ttl = Duration(hours: 1);
+    expect(await cache.through(key: 'k', ttl: ttl, fetch: fetch,
+        staleWhileRevalidate: ttl), 'v1');
+    now = now.add(const Duration(minutes: 90)); // expired, inside the window
+    expect(await cache.through(key: 'k', ttl: ttl, fetch: fetch,
+        staleWhileRevalidate: ttl), 'v1', reason: 'old copy, no waiting');
+    await Future<void>.delayed(Duration.zero);
+    expect(fetches, 2, reason: 'refreshed in the background');
+    expect(await cache.through(key: 'k', ttl: ttl, fetch: fetch,
+        staleWhileRevalidate: ttl), 'v2');
+    now = now.add(const Duration(hours: 3)); // beyond the window: wait
+    expect(await cache.through(key: 'k', ttl: ttl, fetch: fetch,
+        staleWhileRevalidate: ttl), 'v3');
   });
 }

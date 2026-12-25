@@ -204,6 +204,53 @@ class _FeedCard extends StatelessWidget {
   }
 }
 
+/// Invites the user to (re)tune recommendations with the taste quiz.
+class _TasteCard extends StatelessWidget {
+  const _TasteCard();
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    final tuned = s.tasteGenres.isNotEmpty || s.tasteSeeds.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md, vertical: AppSpacing.xs),
+      child: Material(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          // The quiz runs once at sign-up; after that, taste is tuned here.
+          onTap: () => context.push('/taste/profile'),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Row(children: [
+              Icon(Icons.auto_awesome, color: AppColors.accentAlt),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(tuned ? 'Your taste profile' : 'Personalise your picks',
+                        style: AppTextStyles.rowTitle),
+                    Text(
+                        tuned
+                            ? [...s.tasteGenres.take(4), if (s.tasteSeeds.isNotEmpty) '${s.tasteSeeds.length} favourites'].join(' · ')
+                            : 'Tell us what you like in 30 seconds',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.subtitle),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, color: AppColors.textMuted),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _DiscoverBody extends StatelessWidget {
   final ContentRepository repo;
   const _DiscoverBody({required this.repo});
@@ -212,7 +259,9 @@ class _DiscoverBody extends StatelessWidget {
     return ListView(
       children: [
         _DecideCard(repo: repo),
+        const _TasteCard(),
         _Rail(title: 'Top shows for you', future: repo.topForYou()),
+        _OptionalRail(title: 'Movies for you', future: repo.moviesForYou()),
         _OptionalRail(
             title: 'Most anticipated shows',
             future: repo.anticipated(MediaKind.show)),
@@ -220,7 +269,7 @@ class _DiscoverBody extends StatelessWidget {
           padding: const EdgeInsets.all(AppSpacing.md),
           child: BrandButton(
             label: 'BROWSE ALL SHOWS',
-            leading: const Icon(Icons.tv, color: AppColors.accentInk, size: 20),
+            leading: Icon(Icons.tv, color: AppColors.accentInk, size: 20),
             onTap: () => context.push('/browse?kind=show'),
           ),
         ),
@@ -230,7 +279,7 @@ class _DiscoverBody extends StatelessWidget {
           child: BrandButton(
             label: 'BROWSE ALL MOVIES',
             leading:
-                const Icon(Icons.movie, color: AppColors.accentInk, size: 20),
+                Icon(Icons.movie, color: AppColors.accentInk, size: 20),
             onTap: () => context.push('/browse?kind=movie'),
           ),
         ),
@@ -279,7 +328,7 @@ class _DecideCard extends StatelessWidget {
                         color:
                             AppColors.accent.withValues(alpha: 0.4)),
                   ),
-                  child: const Icon(Icons.casino,
+                  child: Icon(Icons.casino,
                       color: AppColors.accentAlt, size: 24),
                 ),
                 const SizedBox(width: AppSpacing.md),
@@ -460,9 +509,9 @@ class _ActivityCard extends StatelessWidget {
 class _Spinner extends StatelessWidget {
   const _Spinner();
   @override
-  Widget build(BuildContext context) => const Center(
+  Widget build(BuildContext context) => Center(
         child: Padding(
-          padding: EdgeInsets.all(AppSpacing.xl),
+          padding: const EdgeInsets.all(AppSpacing.xl),
           child: SizedBox(
             width: 28,
             height: 28,

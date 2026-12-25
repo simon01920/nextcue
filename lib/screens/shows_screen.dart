@@ -345,11 +345,12 @@ class _UpcomingBodyState extends State<_UpcomingBody> {
 
   @override
   Widget build(BuildContext context) {
-    // Upcoming depends on which shows are tracked, not on every tick,
+    final appState = context.watch<AppState>(); // the filters below
+    // What to fetch depends on which shows are tracked, not on every tick,
     // rating or reaction (each refetch is a Trakt calendar call when
     // connected).
-    final tracked = context.select((AppState a) =>
-        a.trackedIds.where((id) => id.startsWith('series')).join(','));
+    final tracked =
+        appState.trackedIds.where((id) => id.startsWith('series')).join(',');
     if (_future == null || tracked != _tracked) {
       _tracked = tracked;
       _future = widget.repo.showUpcoming();
@@ -359,7 +360,24 @@ class _UpcomingBodyState extends State<_UpcomingBody> {
       builder: (context, snap) {
         if (snap.hasError) return _ErrorBody(error: '${snap.error}');
         if (!snap.hasData) return const _Loading();
-        final items = snap.data!;
+        final all = snap.data!;
+        // Settings > Upcoming: hidden networks and watched episodes.
+        final hidden = appState.hiddenNetworks;
+        final items = [
+          for (final i in all)
+            if (!(i.network != null && hidden.contains(i.network)) &&
+                !(appState.upcomingHideWatched &&
+                    appState.isWatched(i.episode.id)))
+              i,
+        ];
+        if (items.isEmpty && all.isNotEmpty) {
+          return EmptyState(
+            title: 'Everything is filtered out',
+            subtitle: 'Change the network filter in Settings > Upcoming.',
+            ctaLabel: 'FILTER NETWORKS',
+            onCta: () => context.push('/settings/networks'),
+          );
+        }
         if (items.isEmpty) {
           return const EmptyState(
             title: 'Nothing upcoming yet!',
@@ -670,7 +688,7 @@ class _DayCell extends StatelessWidget {
                         ? Container(
                             width: 5,
                             height: 5,
-                            decoration: const BoxDecoration(
+                            decoration: BoxDecoration(
                                 color: AppColors.accent,
                                 shape: BoxShape.circle),
                           )
@@ -751,7 +769,7 @@ class _CaughtUpSectionState extends State<_CaughtUpSection> {
 class _Loading extends StatelessWidget {
   const _Loading();
   @override
-  Widget build(BuildContext context) => const Center(
+  Widget build(BuildContext context) => Center(
         child: SizedBox(
           width: 32,
           height: 32,
