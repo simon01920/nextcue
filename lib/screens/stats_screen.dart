@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../data/repository.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
@@ -24,12 +25,12 @@ class _StatsScreenState extends State<StatsScreen> {
   Widget build(BuildContext context) {
     final appState = context.watch<AppState>();
     return Scaffold(
-      appBar: AppBar(title: const Text('Stats')),
+      appBar: AppBar(title: Text(l10n.stats)),
       body: ContentColumn(
         child: Column(
           children: [
             TopTabs(
-              labels: const ['SHOWS', 'MOVIES'],
+              labels: [caps(l10n.shows), caps(l10n.movies)],
               index: _tab,
               onChanged: (i) => setState(() => _tab = i),
             ),
@@ -63,27 +64,27 @@ class _ShowsStats extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpacing.md),
       children: [
         _BigStat(
-          title: 'Time spent watching episodes',
+          title: l10n.statEpisodeTime,
           units: _timeUnits(episodes * 24),
         ),
         _BigStatSingle(
-          title: 'Total episodes watched',
+          title: l10n.statEpisodes,
           value: '$episodes',
-          footnote: 'ACROSS ${byShow.where((e) => e.$2 > 0).length} SHOWS',
+          footnote: caps(l10n.statAcross(byShow.where((e) => e.$2 > 0).length)),
         ),
         if (top.isNotEmpty)
           _ChartCard(
-            title: 'Most watched shows',
+            title: l10n.statMostWatched,
             child: _TitleBarChart(rows: top),
           ),
         _ChartCard(
-          title: 'Shows by status',
+          title: l10n.statShowsByStatus,
           child: _StatusBarChart(appState: appState, prefix: 'series'),
         ),
         _BigStatSingle(
-          title: 'Added shows',
+          title: l10n.statAddedShows,
           value: '${trackedShows.length}',
-          footnote: 'IN YOUR LIBRARY',
+          footnote: caps(l10n.statInLibrary),
         ),
       ],
     );
@@ -106,16 +107,16 @@ class _MoviesStats extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpacing.md),
       children: [
         _BigStat(
-          title: 'Time spent watching movies',
+          title: l10n.statMovieTime,
           units: _timeUnits(watched * 110),
         ),
         _BigStatSingle(
-          title: 'Movies watched',
+          title: l10n.moviesWatched,
           value: '$watched',
-          footnote: 'OF ${trackedMovies.length} IN YOUR LIBRARY',
+          footnote: caps(l10n.statOfLibrary(trackedMovies.length)),
         ),
         _ChartCard(
-          title: 'Movies by status',
+          title: l10n.statMoviesByStatus,
           child: _StatusBarChart(appState: appState, prefix: 'movie'),
         ),
       ],
@@ -128,9 +129,9 @@ List<StatUnit> _timeUnits(int minutes) {
   final days = (minutes ~/ (60 * 24)) % 30;
   final hours = (minutes ~/ 60) % 24;
   return [
-    StatUnit('$months', 'months'),
-    StatUnit('$days', 'days'),
-    StatUnit('$hours', 'hours'),
+    StatUnit('$months', l10n.months),
+    StatUnit('$days', l10n.daysAmount),
+    StatUnit('$hours', l10n.hours),
   ];
 }
 
@@ -256,11 +257,11 @@ class _StatusBarChart extends StatelessWidget {
   final String prefix;
   const _StatusBarChart({required this.appState, required this.prefix});
 
-  static const _labels = {
-    TrackStatus.watching: 'Watching',
-    TrackStatus.planToWatch: 'Plan to watch',
-    TrackStatus.completed: 'Completed',
-    TrackStatus.stopped: 'Stopped',
+  static Map<TrackStatus, String> get _labels => {
+    TrackStatus.watching: l10n.watching,
+    TrackStatus.planToWatch: l10n.planToWatch,
+    TrackStatus.completed: l10n.completed,
+    TrackStatus.stopped: l10n.stopped,
   };
 
   @override
@@ -277,7 +278,7 @@ class _StatusBarChart extends StatelessWidget {
     ];
     final max = counts.fold<int>(0, (m, c) => c.$2 > m ? c.$2 : m);
     if (max == 0) {
-      return Text('Nothing tracked yet.',
+      return Text(l10n.statNothing,
           style: AppTextStyles.subtitle);
     }
     return Column(

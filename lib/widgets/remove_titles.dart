@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../state/app_state.dart';
 import '../theme/tokens.dart';
 
@@ -10,36 +11,35 @@ import '../theme/tokens.dart';
 Future<bool> confirmRemoveTitles(BuildContext context, List<String> ids) async {
   final appState = context.read<AppState>();
   final movies = ids.every((i) => i.startsWith('movie'));
-  final noun = movies
-      ? (ids.length == 1 ? 'movie' : 'movies')
-      : (ids.length == 1 ? 'show' : 'shows');
   final episodes = ids.fold<int>(0, (n, id) => n + appState.watchedCountFor(id));
-  final what = '${ids.length} $noun';
+  final what =
+      movies ? l10n.moviesCount(ids.length) : l10n.showsCount(ids.length);
   // null = cancel; false = keep watch history; true = delete it too.
   final withHistory = await showDialog<bool>(
     context: context,
     builder: (d) => AlertDialog(
-      title: Text(ids.length == 1 ? 'Remove this $noun?' : 'Remove $what?'),
+      title: Text(ids.length > 1
+          ? l10n.removeManyQ(what)
+          : movies
+              ? l10n.removeMovieQ
+              : l10n.removeShowQ),
       content: Text(episodes == 0
-          ? 'Are you sure you want to remove ${ids.length == 1 ? 'it' : 'them'} '
-              'from your library?'
-          : 'You’ve watched $episodes episode${episodes == 1 ? '' : 's'} of '
-              '${ids.length == 1 ? 'this show' : 'these shows'}. Keep them in '
-              'your watch history and stats, or delete them too?'),
+          ? l10n.removeSure(what)
+          : l10n.removeKeepQ(episodes)),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(d), child: const Text('CANCEL')),
+        TextButton(onPressed: () => Navigator.pop(d), child: Text(caps(l10n.cancel))),
         if (episodes == 0)
           TextButton(
               onPressed: () => Navigator.pop(d, false),
-              child: const Text('REMOVE', style: TextStyle(color: AppColors.love)))
+              child: Text(caps(l10n.remove), style: const TextStyle(color: AppColors.love)))
         else ...[
           TextButton(
               onPressed: () => Navigator.pop(d, false),
-              child: const Text('KEEP HISTORY')),
+              child: Text(caps(l10n.keepHistory))),
           TextButton(
               onPressed: () => Navigator.pop(d, true),
-              child: const Text('DELETE EPISODES',
-                  style: TextStyle(color: AppColors.love))),
+              child: Text(caps(l10n.deleteEpisodes),
+                  style: const TextStyle(color: AppColors.love))),
         ],
       ],
     ),
@@ -51,8 +51,9 @@ Future<bool> confirmRemoveTitles(BuildContext context, List<String> ids) async {
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         duration: const Duration(seconds: 3),
-        content: Text('Removed $what'
-            '${withHistory ? ' and their watched episodes' : ''}')));
+        content: Text(withHistory
+            ? l10n.removedTitlesHistory(what)
+            : l10n.removedTitles(what))));
   }
   return true;
 }

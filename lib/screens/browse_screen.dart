@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../data/repository.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
@@ -33,7 +34,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Browse'),
+        title: Text(l10n.browse),
         actions: [
           IconButton(
             icon: const Icon(Icons.search),
@@ -47,16 +48,16 @@ class _BrowseScreenState extends State<BrowseScreen> {
             Padding(
               padding: const EdgeInsets.all(AppSpacing.md),
               child: SegmentedButton<MediaKind>(
-                segments: const [
+                segments: [
                   ButtonSegment(
                     value: MediaKind.movie,
-                    icon: Icon(Icons.movie_outlined, size: 18),
-                    label: Text('Movies'),
+                    icon: const Icon(Icons.movie_outlined, size: 18),
+                    label: Text(l10n.movies),
                   ),
                   ButtonSegment(
                     value: MediaKind.show,
-                    icon: Icon(Icons.tv, size: 18),
-                    label: Text('TV Shows'),
+                    icon: const Icon(Icons.tv, size: 18),
+                    label: Text(l10n.tvShows),
                   ),
                 ],
                 selected: {_kind},
@@ -71,7 +72,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
                     return Center(
                       child: Padding(
                         padding: const EdgeInsets.all(AppSpacing.xl),
-                        child: Text('Couldn’t load titles.\n${snap.error}',
+                        child: Text('${l10n.browseFailed}\n${snap.error}',
                             textAlign: TextAlign.center,
                             style: AppTextStyles.subtitle),
                       ),
@@ -90,7 +91,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
                   final titles = snap.data!;
                   if (titles.isEmpty) {
                     return Center(
-                      child: Text('Nothing to browse right now.',
+                      child: Text(l10n.browseEmpty,
                           style: AppTextStyles.subtitle),
                     );
                   }

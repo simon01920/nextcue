@@ -185,4 +185,14 @@ These 4 images live in `blender/_cache/` and are not shipped. Paper grain and
 speckle for the labels are generated at runtime by `LabelPrint`. Baked GLB
 textures and the plates are renders of the procedural materials, not inputs.
 
+## Languages
+
+18, the same as nextcue.cc. The texts are in `lib/l10n/app_<language>.arb`
+(English is the template) and `flutter gen-l10n` turns them into code. Use
+them as `l10n.watchList`; `caps()` makes capital labels. To add a language:
+translate `app_en.arb`, list it in `appLanguages` and `tvdbLanguages`
+(`lib/l10n/l10n.dart`) and `ios/Runner/Info.plist`, and run
+`node tools/l10n/country_names.mjs`. `test/languages_test.dart` opens every
+screen in every language on a small phone.
+
 TVDB key: copy `.env.example` to `.env`, fill it in, and run `flutter run --dart-define-from-file=.env`. `.env` is git-ignored.

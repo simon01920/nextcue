@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/tokens.dart';
@@ -351,8 +352,8 @@ class AddToListButton extends StatelessWidget {
           ..showSnackBar(SnackBar(
             duration: const Duration(seconds: 2),
             content: Text(nowTracked
-                ? 'Removed ${title.name} from your lists'
-                : 'Added ${title.name} to Plan to watch'),
+                ? l10n.removedFromLists(title.name)
+                : l10n.addedToPlan(title.name)),
           ));
       },
       child: Container(

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show debugPrint;
 
+import '../l10n/l10n.dart';
 import '../models/models.dart';
 import '../services/anilist_api.dart';
 import '../services/recommender.dart';
@@ -105,7 +106,7 @@ class TvdbRepository implements ContentRepository {
       kind: kind,
       name: (j['translations'] as Map<String, dynamic>?)?['eng'] as String? ??
           j['name'] as String? ??
-          'Unknown',
+          l10n.unknown,
       poster: TvdbApi.absoluteImage(j['image_url'] as String?),
       yearLine: (j['year'] ?? j['first_air_time'] ?? '') as String,
       metaLine: [
@@ -113,8 +114,8 @@ class TvdbRepository implements ContentRepository {
         if (j['network'] != null) j['network'] as String,
       ].join(' • '),
       genres: (j['genres'] as List? ?? const []).cast<String>(),
-      synopsis: ((j['overviews'] as Map<String, dynamic>?)?['eng'] ??
-          j['overview']) as String?,
+      synopsis: _overviewIn((j['overviews'] as Map?) ?? const {}) ??
+          j['overview'] as String?,
       addedByCount: null,
     );
   }
@@ -126,10 +127,11 @@ class TvdbRepository implements ContentRepository {
       id: id,
       kind: kind,
       genres: genres,
-      name: name ?? j['name'] as String? ?? 'Unknown',
+      name: name ?? j['name'] as String? ?? l10n.unknown,
       poster: TvdbApi.absoluteImage(j['image'] as String?),
       yearLine: (j['firstAired'] as String? ?? '').split('-').first,
-      metaLine: (j['status'] as Map<String, dynamic>?)?['name'] as String? ?? '',
+      metaLine: releaseStatusLabel(
+          (j['status'] as Map<String, dynamic>?)?['name'] as String? ?? ''),
     );
   }
 
@@ -154,7 +156,7 @@ class TvdbRepository implements ContentRepository {
             season: s,
             number: n,
             absoluteNumber: e['absoluteNumber'] as int?,
-            title: e['name'] as String? ?? 'Episode $n',
+            title: e['name'] as String? ?? l10n.episodeN(n),
             still: TvdbApi.absoluteImage(e['image'] as String?),
             airDate: airRaw == null ? null : DateTime.tryParse(airRaw),
             synopsis: e['overview'] as String?,
@@ -163,7 +165,7 @@ class TvdbRepository implements ContentRepository {
     }
     final seasons = seasonsMap.entries
         .map((e) => SeasonRef(
-            number: e.key, label: 'Season ${e.key}', episodes: e.value))
+            number: e.key, label: l10n.seasonN(e.key), episodes: e.value))
         .toList()
       ..sort((a, b) => a.number.compareTo(b.number));
 
@@ -197,15 +199,15 @@ class TvdbRepository implements ContentRepository {
           ? '$year - $lastYear'
           : year,
       metaLine: [
-        '${seasons.length} season${seasons.length == 1 ? '' : 's'}',
-        if (status.isNotEmpty) status,
+        l10n.seasonsCount(seasons.length),
+        if (status.isNotEmpty) releaseStatusLabel(status),
         if (network != null) network,
       ].join(' • '),
       genres: (ext['genres'] as List? ?? const [])
           .map((g) => (g as Map<String, dynamic>)['name'] as String? ?? '')
           .where((g) => g.isNotEmpty)
           .toList(),
-      synopsis: _englishOverview(ext),
+      synopsis: _overview(ext),
       scorePercent: null,
       starRating: null,
       cast: characters,
@@ -244,21 +246,29 @@ class TvdbRepository implements ContentRepository {
     for (final a in aliases) {
       if (a['language'] == 'eng') return a['name'] as String;
     }
-    return ext['name'] as String? ?? 'Unknown';
+    return ext['name'] as String? ?? l10n.unknown;
   }
 
-  String? _englishOverview(Map<String, dynamic> ext) {
+  /// The description in the app's language, else English, else whatever
+  /// TheTVDB has.
+  String? _overview(Map<String, dynamic> ext) {
     final translations =
         ext['translations'] as Map<String, dynamic>? ?? const {};
-    final overviews =
-        (translations['overviewTranslations'] as List? ?? const [])
-            .cast<Map<String, dynamic>>();
-    for (final t in overviews) {
-      if (t['language'] == 'eng' && t['overview'] != null) {
-        return t['overview'] as String;
-      }
+    return _overviewIn({
+          for (final t in (translations['overviewTranslations'] as List? ??
+                  const [])
+              .cast<Map<String, dynamic>>())
+            t['language']: t['overview'],
+        }) ??
+        ext['overview'] as String?;
+  }
+
+  static String? _overviewIn(Map<dynamic, dynamic> byLanguage) {
+    for (final code in [...tvdbLanguages, 'eng']) {
+      final text = byLanguage[code] as String?;
+      if (text != null && text.isNotEmpty) return text;
     }
-    return ext['overview'] as String?;
+    return null;
   }
 
   /// IMDb id from TVDB's remoteIds ("tt..."), if listed.
@@ -289,26 +299,21 @@ class TvdbRepository implements ContentRepository {
       id: id,
       imdbId: imdbIdOf(ext),
       kind: MediaKind.movie,
-      name: ext['name'] as String? ?? 'Unknown',
+      name: ext['name'] as String? ?? l10n.unknown,
       poster: TvdbApi.absoluteImage(ext['image'] as String?),
       banner: _firstArtwork(ext, 15) ??
           TvdbApi.absoluteImage(ext['image'] as String?),
       yearLine: (ext['year'] ?? '') as String,
       metaLine: [
         if (runtime > 0) '${runtime ~/ 60}h ${runtime % 60}m',
-        (ext['status'] as Map<String, dynamic>?)?['name'] as String? ?? '',
+        releaseStatusLabel(
+            (ext['status'] as Map<String, dynamic>?)?['name'] as String? ?? ''),
       ].where((s) => s.isNotEmpty).join(' • '),
       genres: (ext['genres'] as List? ?? const [])
           .map((g) => (g as Map<String, dynamic>)['name'] as String? ?? '')
           .where((g) => g.isNotEmpty)
           .toList(),
-      synopsis: ((ext['translations'] as Map<String, dynamic>?)?[
-                  'overviewTranslations'] as List?)
-              ?.cast<Map<String, dynamic>>()
-              .where((t) => t['language'] == 'eng')
-              .map((t) => t['overview'] as String?)
-              .firstOrNull ??
-          ext['overview'] as String?,
+      synopsis: _overview(ext),
       cast: (ext['characters'] as List? ?? const [])
           .cast<Map<String, dynamic>>()
           .where((c) => c['peopleType'] == 'Actor')
@@ -437,12 +442,12 @@ class TvdbRepository implements ContentRepository {
           number: n,
           title: stream != null && stream.title.isNotEmpty
               ? stream.title
-              : 'Episode $n',
+              : l10n.episodeN(n),
           still: stream?.thumbnail,
           airDate: airDate,
         ));
       }
-      seasons = [SeasonRef(number: 1, label: 'Season 1', episodes: eps)];
+      seasons = [SeasonRef(number: 1, label: l10n.seasonN(1), episodes: eps)];
     }
 
     final title = MediaTitle(
@@ -453,8 +458,8 @@ class TvdbRepository implements ContentRepository {
       banner: m.banner ?? m.poster,
       yearLine: m.startDate == null ? '' : '${m.startDate!.year}',
       metaLine: [
-        if (kind == MediaKind.show) '1 season',
-        if (m.status != null) _titleCase(m.status!),
+        if (kind == MediaKind.show) l10n.seasonsCount(1),
+        if (m.status != null) releaseStatusLabel(_titleCase(m.status!)),
         if (m.score != null) '${m.score}%',
       ].join(' • '),
       genres: m.genres,
@@ -471,6 +476,13 @@ class TvdbRepository implements ContentRepository {
       : s[0].toUpperCase() + s.substring(1).toLowerCase().replaceAll('_', ' ');
 
   // ---- ContentRepository ---------------------------------------------------
+  @override
+  void languageChanged() {
+    _cache.clear();
+    _titleFutures.clear();
+    _traktCalendar = null;
+  }
+
   @override
   Future<MediaTitle> titleById(String id) {
     final hit = _titleFutures[id];
@@ -587,7 +599,7 @@ class TvdbRepository implements ContentRepository {
             poster: t.poster ?? '',
             episode: e,
             daysUntil: days,
-            airTime: days == 0 ? 'Today' : null,
+            airTime: days == 0 ? l10n.today : null,
             network: t.network,
             isLatest: true,
           ));
@@ -619,7 +631,7 @@ class TvdbRepository implements ContentRepository {
     }
     if (!tvdb.isConfigured) {
       final anime = await anilist.trendingAnime(
-          perPage: 15, format: kind == MediaKind.movie ? 'MOVIE' : 'TV');
+          perPage: 15, format: kind == MediaKind.movie ? caps(l10n.movie) : 'TV');
       return anime.map(_fromAniList).toList();
     }
     final rows = kind == MediaKind.movie
@@ -890,7 +902,7 @@ class TvdbRepository implements ContentRepository {
           id: _episodeId('series-$tvdbId', s, n),
           season: s,
           number: n,
-          title: ep['title'] as String? ?? 'Episode $n',
+          title: ep['title'] as String? ?? l10n.episodeN(n),
           airDate: aired,
           tvdbId: (ep['ids'] as Map?)?['tvdb'] as int?,
         ),
@@ -916,7 +928,7 @@ class TvdbRepository implements ContentRepository {
       final anime = await anilist.searchAnime(query,
           format: kind == null
               ? null
-              : (kind == MediaKind.movie ? 'MOVIE' : 'TV'));
+              : (kind == MediaKind.movie ? caps(l10n.movie) : 'TV'));
       return anime.map(_fromAniList).toList();
     }
     // Typed searches only: an untyped TVDB search spends its 25 slots on
@@ -929,7 +941,7 @@ class TvdbRepository implements ContentRepository {
     final animeF = anilist.searchAnime(query,
         perPage: 10,
         format:
-            kind == null ? null : (kind == MediaKind.movie ? 'MOVIE' : 'TV'));
+            kind == null ? null : (kind == MediaKind.movie ? caps(l10n.movie) : 'TV'));
     final tvdbLists =
         await Future.wait([for (final t in types) tvdb.search(query, type: t)]);
     final anime = await animeF;
@@ -1105,7 +1117,7 @@ class TvdbRepository implements ContentRepository {
     final created = DateTime.tryParse(j['created_at'] as String? ?? '');
     return Comment(
       id: j['id'] as int?,
-      user: (user['username'] ?? user['name'] ?? 'Trakt user') as String,
+      user: (user['username'] ?? user['name'] ?? l10n.traktUser) as String,
       date: created == null ? '' : agoLabel(created, now: now),
       createdAt: created,
       body: raw.replaceAll(RegExp(r'\[/?spoiler\]'), ''),
@@ -1120,10 +1132,10 @@ class TvdbRepository implements ContentRepository {
   /// "now", "5m", "3h", "2d", then the date.
   static String agoLabel(DateTime t, {DateTime? now}) {
     final d = (now ?? DateTime.now()).difference(t);
-    if (d.inMinutes < 1) return 'now';
-    if (d.inHours < 1) return '${d.inMinutes}m';
-    if (d.inDays < 1) return '${d.inHours}h';
-    if (d.inDays < 30) return '${d.inDays}d';
+    if (d.inMinutes < 1) return l10n.nowShort;
+    if (d.inHours < 1) return l10n.minutesShort(d.inMinutes);
+    if (d.inDays < 1) return l10n.hoursShort(d.inHours);
+    if (d.inDays < 30) return l10n.daysShort(d.inDays);
     return '${t.day}. ${t.month}. ${t.year}';
   }
 
@@ -1198,7 +1210,7 @@ class TvdbRepository implements ContentRepository {
       {String? episodeId, Comment? parent, bool spoiler = false}) async {
     final api = trakt;
     if (_traktIds == null || api == null) {
-      throw TraktException(0, 'Trakt is not set up.');
+      throw TraktException(0, l10n.traktNotSetUp);
     }
     final Object? posted;
     if (parent != null) {
@@ -1207,7 +1219,7 @@ class TvdbRepository implements ContentRepository {
     } else {
       final target = await _commentTarget(titleId, episodeId);
       if (target == null) {
-        throw TraktException(404, "Trakt doesn't know this title yet.");
+        throw TraktException(404, l10n.traktUnknownTitle);
       }
       posted = await api
           .post('/comments', {...target, 'comment': text, 'spoiler': spoiler});

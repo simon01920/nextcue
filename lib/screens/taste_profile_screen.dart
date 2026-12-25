@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../data/repository.dart';
 import '../models/models.dart';
 import '../services/recommender.dart';
@@ -29,7 +30,7 @@ class TasteProfileScreen extends StatelessWidget {
             onPressed: () => context.canPop()
                 ? context.pop()
                 : context.go('/explore/discover')),
-        title: const Text('Your taste profile'),
+        title: Text(l10n.tasteProfile),
       ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: AppSpacing.xl),
@@ -38,13 +39,12 @@ class TasteProfileScreen extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(
                 AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0),
             child: Text(
-                'NextCue learns from what you love, rate and watch. Fine-tune '
-                'it here; Explore’s “for you” rails update right away.',
+                l10n.tasteIntro,
                 style: AppTextStyles.subtitle),
           ),
-          const _Heading('What we think you like'),
+          _Heading(l10n.tasteWeThink),
           _GenreBars(state: s),
-          const _Heading('Your genres'),
+          _Heading(l10n.tasteGenres),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             child: Wrap(
@@ -53,7 +53,7 @@ class TasteProfileScreen extends StatelessWidget {
               children: [
                 for (final (g, emoji) in tasteGenreOptions)
                   FilterChip(
-                    label: Text('$emoji  $g'),
+                    label: Text('$emoji  ${genreLabel(g)}'),
                     selected: s.tasteGenres.contains(g),
                     showCheckmark: false,
                     selectedColor: AppColors.accent,
@@ -72,25 +72,24 @@ class TasteProfileScreen extends StatelessWidget {
               ],
             ),
           ),
-          const _Heading('Titles you love',
-              action: _AddButton(loved: true)),
+          _Heading(l10n.tasteLoved,
+              action: const _AddButton(loved: true)),
           _TitleRail(
               ids: s.tasteSeeds,
-              empty: 'Add titles you love and we’ll find more like them.',
+              empty: l10n.tasteLovedEmpty,
               onRemove: (id) => s.setTasteOpinion(id, null)),
-          const _Heading('Not for you', action: _AddButton(loved: false)),
+          _Heading(l10n.tasteNotForYou, action: const _AddButton(loved: false)),
           _TitleRail(
               ids: s.tasteDisliked,
-              empty: 'Titles here, and ones like them, are shown less.',
+              empty: l10n.tasteNotForYouEmpty,
               onRemove: (id) => s.setTasteOpinion(id, null)),
-          const _Heading('Also learning from'),
+          _Heading(l10n.tasteAlso),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             child: Text(
-              '• ${s.ratings.entries.where((e) => !e.key.contains(':') && e.value >= 8).length} '
-              'titles you rated 8 or more\n'
-              '• The shows you watch most\n'
-              '• Trakt’s personal suggestions, when Trakt is connected',
+              '• ${l10n.tasteSourceRated(s.ratings.entries.where((e) => !e.key.contains(':') && e.value >= 8).length)}\n'
+              '• ${l10n.tasteSourceWatched}\n'
+              '• ${l10n.tasteSourceTrakt}',
               style: AppTextStyles.subtitle.copyWith(height: 1.6),
             ),
           ),
@@ -151,7 +150,7 @@ class _GenreBars extends StatelessWidget {
         if (likes.isEmpty) {
           return Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            child: Text('Pick some genres or titles below to get started.',
+            child: Text(l10n.tasteStart,
                 style: AppTextStyles.subtitle),
           );
         }
@@ -187,7 +186,7 @@ class _GenreBars extends StatelessWidget {
             if (less.isNotEmpty)
               Align(
                 alignment: Alignment.centerLeft,
-                child: Text('Less into: ${less.map(_pretty).join(', ')}',
+                child: Text(l10n.tasteLess(less.map(_pretty).join(', ')),
                     style: AppTextStyles.subtitle),
               ),
           ]),
@@ -196,11 +195,10 @@ class _GenreBars extends StatelessWidget {
     );
   }
 
-  static String _pretty(String canon) => const {
-        'scifi': 'Sci-Fi',
-        'action': 'Action',
-      }[canon] ??
-      canon[0].toUpperCase() + canon.substring(1);
+  static String _pretty(String canon) {
+    final label = genreLabel(canon);
+    return label[0].toUpperCase() + label.substring(1);
+  }
 }
 
 class _TitleRail extends StatelessWidget {
@@ -249,7 +247,7 @@ class _TitleRail extends StatelessWidget {
                       top: 2,
                       right: 2,
                       child: IconButton.filled(
-                        tooltip: 'Remove ${t?.name ?? ''}',
+                        tooltip: l10n.removeTitle(t?.name ?? ''),
                         iconSize: 16,
                         visualDensity: VisualDensity.compact,
                         style: IconButton.styleFrom(backgroundColor: Colors.black54),
@@ -285,7 +283,7 @@ class _AddButton extends StatelessWidget {
           builder: (_) => _AddSheet(loved: loved),
         ),
         icon: const Icon(Icons.add, size: 18),
-        label: const Text('ADD'),
+        label: Text(caps(l10n.add)),
       );
 }
 
@@ -334,8 +332,8 @@ class _AddSheetState extends State<_AddSheet> {
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.search),
                   hintText: widget.loved
-                      ? 'A show or movie you love'
-                      : 'A show or movie that’s not for you',
+                      ? l10n.tasteAddLoved
+                      : l10n.tasteAddNot,
                 ),
                 onChanged: _search,
               ),
@@ -351,7 +349,7 @@ class _AddSheetState extends State<_AddSheet> {
                   final list = snap.data ?? const <MediaTitle>[];
                   if (list.isEmpty) {
                     return Center(
-                        child: Text('No matches', style: AppTextStyles.subtitle));
+                        child: Text(l10n.noMatches, style: AppTextStyles.subtitle));
                   }
                   return ListView.builder(
                     itemCount: list.length,
@@ -363,7 +361,7 @@ class _AddSheetState extends State<_AddSheet> {
                             width: 40, height: 60, imageAsset: t.poster, label: t.name),
                         title: Text(t.name, style: AppTextStyles.body),
                         subtitle: Text(
-                            [t.yearLine, t.kind == MediaKind.movie ? 'Movie' : 'Show']
+                            [t.yearLine, t.kind == MediaKind.movie ? l10n.movie : l10n.show]
                                 .where((x) => x.isNotEmpty)
                                 .join(' · '),
                             style: AppTextStyles.subtitle),

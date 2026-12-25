@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../data/repository.dart';
 import '../models/models.dart';
 import '../services/recommender.dart';
@@ -205,7 +206,7 @@ class _TasteScreenState extends State<TasteScreen> {
                     ),
                   TextButton(
                       onPressed: () => _finish(skipped: true),
-                      child: const Text('Skip')),
+                      child: Text(l10n.skip)),
                 ]),
               ),
               Expanded(child: _page == 0 ? _genrePage() : _titlePage()),
@@ -215,13 +216,13 @@ class _TasteScreenState extends State<TasteScreen> {
                   if (_page == 1)
                     TextButton(
                         onPressed: () => setState(() => _page = 0),
-                        child: const Text('Back')),
+                        child: Text(l10n.back)),
                   const Spacer(),
                   ConstrainedBox(
                     constraints: const BoxConstraints(minWidth: 200),
                     child: BrandButton(
                       expand: false,
-                      label: _page == 0 ? 'NEXT' : 'SHOW MY PICKS',
+                      label: _page == 0 ? caps(l10n.next) : caps(l10n.showMyPicks),
                       onTap: _page == 0
                           ? () {
                               _debounce?.cancel();
@@ -258,8 +259,8 @@ class _TasteScreenState extends State<TasteScreen> {
   Widget _genrePage() {
     return ListView(
       children: [
-        _header('What do you like to watch?',
-            'Pick as many as you like. It shapes what NextCue recommends.'),
+        _header(l10n.quizGenresTitle,
+            l10n.quizGenresHint),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: Wrap(
@@ -268,7 +269,7 @@ class _TasteScreenState extends State<TasteScreen> {
             children: [
               for (final (g, emoji) in tasteGenreOptions)
                 FilterChip(
-                  label: Text('$emoji  $g'),
+                  label: Text('$emoji  ${genreLabel(g)}'),
                   selected: _genres.contains(g),
                   showCheckmark: false,
                   selectedColor: AppColors.accent,
@@ -306,10 +307,10 @@ class _TasteScreenState extends State<TasteScreen> {
             Expanded(
               child: Text(
                 _enough
-                    ? 'That’s plenty. We’ve got a feel for your taste.'
+                    ? l10n.quizPlenty
                     : _picked.isEmpty
-                        ? 'Tap a title and we’ll suggest a few like it.'
-                        : 'Taste profile ${(c * 100).round()}%. Keep going or finish any time.',
+                        ? l10n.quizTap
+                        : l10n.quizProgress((c * 100).round()),
                 style: AppTextStyles.subtitle,
               ),
             ),
@@ -342,8 +343,8 @@ class _TasteScreenState extends State<TasteScreen> {
     );
     return CustomScrollView(slivers: [
       SliverToBoxAdapter(
-        child: _header('Pick a few you love',
-            'Tap shows and movies you enjoyed. ${_picked.isEmpty ? 'Three or more works best.' : '${_picked.length} picked.'}'),
+        child: _header(l10n.quizTitlesTitle,
+            '${l10n.quizTitlesHint} ${_picked.isEmpty ? l10n.quizThreeBest : l10n.quizPicked(_picked.length)}'),
       ),
       SliverToBoxAdapter(child: _meter()),
       SliverPadding(
@@ -436,7 +437,7 @@ class _TasteScreenState extends State<TasteScreen> {
         opacity: v.clamp(0, 1),
         child: Transform.scale(scale: 0.6 + 0.4 * v, child: child),
       ),
-      child: Tooltip(message: 'Like ${_because[t.id]}', child: tile),
+      child: Tooltip(message: l10n.likeTitle(_because[t.id]!), child: tile),
     );
   }
 }

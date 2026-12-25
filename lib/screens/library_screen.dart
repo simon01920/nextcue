@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../data/repository.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
@@ -11,11 +12,11 @@ import '../widgets/common.dart';
 import '../widgets/poster.dart';
 import '../widgets/remove_titles.dart';
 
-const _statusLabel = {
-  TrackStatus.watching: 'Watching',
-  TrackStatus.planToWatch: 'Plan to watch',
-  TrackStatus.stopped: 'Stopped',
-  TrackStatus.completed: 'Completed',
+Map<TrackStatus, String> get _statusLabel => {
+  TrackStatus.watching: l10n.watching,
+  TrackStatus.planToWatch: l10n.planToWatch,
+  TrackStatus.stopped: l10n.stopped,
+  TrackStatus.completed: l10n.completed,
 };
 
 /// Every show (or movie) in the library, full screen: a list with genres
@@ -32,9 +33,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   final Set<String> _selected = {};
 
   bool get _movies => widget.kind == MediaKind.movie;
-  String _noun(int n) => _movies
-      ? (n == 1 ? 'movie' : 'movies')
-      : (n == 1 ? 'show' : 'shows');
+  String _count(int n) => _movies ? l10n.moviesCount(n) : l10n.showsCount(n);
 
   void _toggle(String id) {
     HapticFeedback.selectionClick();
@@ -56,24 +55,24 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final prefix = _movies ? 'movie' : 'series';
     final ids = appState.trackedIds.where((i) => i.startsWith(prefix)).toList();
     _selected.retainAll(ids);
-    final title = _movies ? 'Movies' : 'Shows';
+    final title = _movies ? l10n.movies : l10n.shows;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(_selected.isEmpty
             ? '$title · ${ids.length}'
-            : '${_selected.length} selected'),
+            : l10n.selectedCount(_selected.length)),
         leading: _selected.isEmpty
             ? BackButton(
                 onPressed: () =>
                     context.canPop() ? context.pop() : context.go('/profile'))
             : IconButton(
-                tooltip: 'Clear selection',
+                tooltip: l10n.clearSelection,
                 icon: const Icon(Icons.close),
                 onPressed: () => setState(_selected.clear)),
         actions: [
           IconButton(
-            tooltip: _grid ? 'List view' : 'Tile view',
+            tooltip: _grid ? l10n.listView : l10n.tileView,
             icon: Icon(_grid ? Icons.view_list : Icons.grid_view),
             onPressed: () => setState(() => _grid = !_grid),
           ),
@@ -81,9 +80,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ),
       body: ids.isEmpty
           ? EmptyState(
-              title: 'No ${title.toLowerCase()} yet',
-              subtitle: 'Add ${title.toLowerCase()} from Explore and they show up here.',
-              ctaLabel: 'EXPLORE',
+              title: _movies ? l10n.noMoviesYet : l10n.noShowsYet,
+              subtitle: _movies ? l10n.addMoviesHint : l10n.addShowsHint,
+              ctaLabel: caps(l10n.explore),
               onCta: () => context.go('/explore/discover'),
             )
           : _grid
@@ -95,7 +94,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 child: BrandButton(
-                  label: 'REMOVE ${_selected.length} ${_noun(_selected.length).toUpperCase()}',
+                  label: caps(l10n.removeTitles(_count(_selected.length))),
                   onTap: _remove,
                 ),
               ),
@@ -109,7 +108,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return Semantics(
       container: true,
       checked: on,
-      label: 'Select for removal',
+      label: l10n.selectForRemoval,
       child: InkResponse(
         onTap: () => _toggle(id),
         radius: 24,
@@ -179,12 +178,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           [
                             if (t != null && t.yearLine.isNotEmpty) t.yearLine,
                             if (status != null) _statusLabel[status]!,
-                            if (!_movies && watched > 0) '$watched watched',
+                            if (!_movies && watched > 0) l10n.watchedCount(watched),
                           ].join(' · '),
                           style: AppTextStyles.subtitle),
                       if (t != null && t.genres.isNotEmpty) ...[
                         const SizedBox(height: 4),
-                        Text(t.genres.take(3).join(', '),
+                        Text(t.genres.take(3).map(genreLabel).join(', '),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTextStyles.microCaps

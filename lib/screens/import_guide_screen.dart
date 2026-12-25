@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../l10n/l10n.dart';
 import '../services/trakt_auth.dart';
 import '../services/trakt_sync.dart';
 import '../theme/tokens.dart';
@@ -23,7 +24,7 @@ class ImportGuideScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final trakt = context.watch<TraktAuth>();
     return Scaffold(
-      appBar: AppBar(title: const Text('Import from other apps')),
+      appBar: AppBar(title: Text(l10n.importFromApps)),
       body: ContentColumn(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(
@@ -31,26 +32,23 @@ class ImportGuideScreen extends StatelessWidget {
           children: [
             _Hero(),
             const SizedBox(height: AppSpacing.xl),
-            const _Step(
+            _Step(
               n: 1,
-              title: 'Export your data from your old app',
-              body: 'Most trackers let you download your history as a file. '
-                  'Pick your app below to see where to find it.',
-              art: _ExportArt(),
-              extra: _AppTips(),
+              title: l10n.importStep1,
+              body: l10n.importStep1Body,
+              art: const _ExportArt(),
+              extra: const _AppTips(),
             ),
             _Step(
               n: 2,
-              title: 'Import the file on Trakt',
-              body: 'Sign in at trakt.tv, open Settings, then Data, and '
-                  'choose your old app under Import. Trakt matches the shows '
-                  'and movies for you.',
+              title: l10n.importStep2,
+              body: l10n.importStep2Body,
               art: const _TraktImportArt(),
               extra: Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.md),
                 child: _OutlineAction(
                   icon: Icons.open_in_new,
-                  label: 'Open Trakt import',
+                  label: l10n.importOpenTrakt,
                   onTap: () => launchUrl(traktImportUrl,
                       mode: LaunchMode.externalApplication),
                 ),
@@ -59,35 +57,30 @@ class ImportGuideScreen extends StatelessWidget {
             _Step(
               n: 3,
               title: trakt.connected
-                  ? 'Sync NextCue'
-                  : 'Connect Trakt in NextCue',
+                  ? l10n.importStep3Sync
+                  : l10n.importStep3Connect,
               body: trakt.connected
-                  ? 'Come back and tap Sync now. NextCue merges your Trakt '
-                      'history, ratings and watchlist with what you already '
-                      'track here. Nothing is deleted.'
-                  : 'Connect Trakt in Settings. The first connect merges your '
-                      'Trakt history, ratings and watchlist with what you '
-                      'already track here. Nothing is deleted.',
+                  ? l10n.importStep3SyncBody
+                  : l10n.importStep3ConnectBody,
               art: const _SyncArt(),
               last: true,
             ),
             const SizedBox(height: AppSpacing.md),
-            const _Note(
-                'Big imports can take Trakt a while to process. If something '
-                'is missing, sync again a bit later.'),
+            _Note(
+                l10n.importNote),
             const SizedBox(height: AppSpacing.xl),
             if (trakt.connected)
               _PrimaryAction(
-                label: 'Sync now',
+                label: l10n.syncNow,
                 onTap: () {
                   context.read<TraktSync>().pull(force: true);
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                      content: Text('Syncing with Trakt…')));
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      content: Text(l10n.importSyncing)));
                 },
               )
             else
               _PrimaryAction(
-                label: 'Go to Connect Trakt',
+                label: l10n.importGoConnect,
                 onTap: () => context.pop(),
               ),
           ],
@@ -124,12 +117,11 @@ class _Hero extends StatelessWidget {
             _AppDot('NextCue', AppColors.accent, AppColors.accentInk),
           ]),
           const SizedBox(height: AppSpacing.lg),
-          Text('Bring your watch history with you',
+          Text(l10n.importTitle,
               style: AppTextStyles.screenTitle),
           const SizedBox(height: AppSpacing.sm),
           Text(
-              'Three steps, about five minutes. Trakt does the importing, '
-              'NextCue picks it up from Trakt.',
+              l10n.importIntro,
               style: AppTextStyles.body
                   .copyWith(color: AppColors.textSecondary)),
         ],
@@ -322,14 +314,14 @@ class _ExportArt extends StatelessWidget {
         );
     return _Frame(
       child: Column(children: [
-        row(Icons.person_outline, 'Account'),
-        row(Icons.lock_outline, 'Privacy'),
-        row(Icons.download, 'Export my data', hot: true),
+        row(Icons.person_outline, l10n.account),
+        row(Icons.lock_outline, l10n.privacy),
+        row(Icons.download, l10n.importExportData, hot: true),
         Row(children: [
           const Icon(Icons.insert_drive_file_outlined,
               size: 16, color: AppColors.success),
           const SizedBox(width: AppSpacing.xs),
-          Text('history.csv saved', style: AppTextStyles.subtitle),
+          Text(l10n.importSaved, style: AppTextStyles.subtitle),
         ]),
       ]),
     );
@@ -371,9 +363,9 @@ class _TraktImportArt extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                side('Profile'),
-                side('Apps'),
-                side('Data', hot: true),
+                side(l10n.profile),
+                side(l10n.importApps),
+                side(l10n.importData, hot: true),
               ],
             ),
           ),
@@ -385,11 +377,11 @@ class _TraktImportArt extends StatelessWidget {
                 Row(children: [
                   const TraktLogo(size: 16),
                   const SizedBox(width: 6),
-                  Text('Import', style: AppTextStyles.rowTitle),
+                  Text(l10n.importWord, style: AppTextStyles.rowTitle),
                 ]),
                 const SizedBox(height: AppSpacing.sm),
                 Wrap(children: [
-                  chip('TV TIME'),
+                  chip(caps(l10n.tvTime)),
                   chip('LETTERBOXD'),
                   chip('IMDB'),
                   chip('NETFLIX'),
@@ -417,7 +409,7 @@ class _SyncArt extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Trakt', style: AppTextStyles.rowTitle),
-              Text('Connected', style: AppTextStyles.subtitle),
+              Text(l10n.connected, style: AppTextStyles.subtitle),
             ],
           ),
         ),
@@ -430,7 +422,7 @@ class _SyncArt extends StatelessWidget {
           child: Row(children: [
             const Icon(Icons.sync, size: 14, color: Colors.white),
             const SizedBox(width: 4),
-            Text('SYNC NOW',
+            Text(caps(l10n.syncNow),
                 style: AppTextStyles.microCaps.copyWith(color: Colors.white)),
           ]),
         ),
@@ -443,15 +435,13 @@ class _SyncArt extends StatelessWidget {
 /// these menus around).
 class _AppTips extends StatelessWidget {
   const _AppTips();
-  static const _tips = [
+  static List<(String, String)> get _tips => [
     ('TV Time',
-        'Request a copy of your data from TV Time (Settings or their support '
-            'page, "download my data"). They email you a file.'),
-    ('Letterboxd', 'Settings, then Import & Export, then Export your data.'),
-    ('IMDb', 'Your Ratings or Watchlist, then the menu, then Export.'),
+        l10n.importTvTime),
+    ('Letterboxd', l10n.importLetterboxd),
+    ('IMDb', l10n.importImdb),
     ('Netflix',
-        'Account, Profile, Viewing activity, then Download all (at the '
-            'bottom of the page).'),
+        l10n.importNetflix),
   ];
   @override
   Widget build(BuildContext context) {

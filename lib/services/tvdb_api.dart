@@ -220,8 +220,10 @@ class TvdbApi {
     return (data['artworks'] as List? ?? const []).cast<Map<String, dynamic>>();
   }
 
+  /// /movies/{id}/extended; without meta=translations TheTVDB leaves the
+  /// description out.
   Future<Map<String, dynamic>> movieExtended(int id) async {
-    final body = await _get('/movies/$id/extended');
+    final body = await _get('/movies/$id/extended', {'meta': 'translations'});
     return (body['data'] as Map<String, dynamic>?) ?? const {};
   }
 

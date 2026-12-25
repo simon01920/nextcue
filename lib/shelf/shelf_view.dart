@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../data/repository.dart';
 import '../state/app_state.dart';
 import 'inspect/tape_inspector.dart';
@@ -359,7 +360,7 @@ class _TapeTarget extends StatelessWidget {
       container: true,
       button: true,
       label: label,
-      hint: 'Double tap to inspect',
+      hint: l10n.tapeHint,
       onTap: onTap,
       excludeSemantics: true,
       child: GestureDetector(

@@ -26,6 +26,28 @@ Bearer`). Reset links carry a 256-bit token in the URL fragment (never sent
 to a server log); only its hash is stored, it works once and expires in an
 hour. Reset emails share the code limits (once a minute, 10 a day).
 
+## Profile pictures
+
+`POST /profile/avatar` decodes the upload, checks it, re-encodes it to a
+256 px WebP without metadata and stores it. The check (`moderation.js`) is a
+vision model on Cloudflare Workers AI, so no model runs on this server.
+
+- **Rules**: refused are nudity and sexual content, gore, self-harm, hate and
+  extremist symbols. Swimwear, horror posters and villains are fine. The
+  user can ask for a manual review (`/admin/appeals`), except for pictures
+  that show a minor in a sexual way: those are not kept at all.
+- **Cost**: free up to 10,000 neurons a day, about 1,000 pictures. On the
+  Workers Free plan more is refused, never billed; users then see "try again
+  later". 20 uploads a day per person.
+- **Privacy**: only the picture is sent. Workers AI doesn't keep it or train
+  on it.
+- **Down or not set up**: 503, and no unchecked picture is published.
+- **Known gap**: rare emblems can pass (the Klan's blood drop cross did in
+  testing; Nazi, SS, ISIS and Soviet ones were caught).
+
+Setup: `CLOUDFLARE_ACCOUNT_ID` in `/etc/nextcue/api.env` and an API token with
+only the *Workers AI* permission as `nextcue.cloudflare_ai_token` (below).
+
 ## Cache (SQLite, `/var/lib/nextcue/nextcue.db`)
 
 - Every TVDB response is stored with an expiry: search 12 h, filters 6 h,
@@ -52,9 +74,10 @@ app.
 | `nextcue.smtp_pass` | sending code emails (Spacemail login `info@nextcue.cc`; mail is sent from its alias `noreply@`) |
 | `nextcue.firebase_service_account` | marking accounts verified (service account JSON) |
 | `nextcue.trakt_token_key` | encrypting users' Trakt tokens at rest (AES-256-GCM; 32 random bytes, base64) |
+| `nextcue.cloudflare_ai_token` | checking profile pictures (API token, *Workers AI* permission only) |
 | `nextcue.trakt_client_secret` | optional; only if Trakt's device flow turns out to need it (PKCE doesn't) |
 
-The code endpoints answer 503 until both of the last two exist, and the app
+The code endpoints answer 503 until `smtp_pass` and `firebase_service_account` exist, and the app
 then sends Firebase's link email instead. To add one:
 
 ```bash

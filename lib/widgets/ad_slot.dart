@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../theme/tokens.dart';
 
 /// A reserved place for one banner ad (the standard 320x50 size).
@@ -31,11 +32,11 @@ class AdSlot extends StatelessWidget {
           horizontal: AppSpacing.md, vertical: AppSpacing.sm),
       child: Semantics(
         container: true,
-        label: 'Advertisement',
+        label: l10n.advertisement,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('SPONSORED',
+            Text(caps(l10n.sponsored),
                 style: AppTextStyles.microCaps
                     .copyWith(color: AppColors.textDisabled)),
             const SizedBox(height: 2),

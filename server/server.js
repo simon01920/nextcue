@@ -37,7 +37,7 @@ const { animeMap } = require('./anime');
 const { passwordProblems } = require('./web/password-rules');
 const { cleanProfile, profileStore, uploadLimiter } = require('./profile');
 const { appealStore } = require('./appeals');
-const moderation = require('./moderation');
+const { reviewer } = require('./moderation');
 
 /** A secret by name: systemd credential file, else env var (dev). */
 function secret(name) {
@@ -93,6 +93,13 @@ const mailer = smtpPass && process.env.SMTP_HOST
   })
   : null;
 const codesReady = Boolean(mailer && serviceAccount);
+
+// Profile pictures are checked by Cloudflare Workers AI (moderation.js);
+// without the token no new picture is accepted.
+const aiToken = secret('cloudflare_ai_token');
+const reviewPicture = process.env.CLOUDFLARE_ACCOUNT_ID && aiToken
+  ? reviewer({ accountId: process.env.CLOUDFLARE_ACCOUNT_ID, token: aiToken })
+  : null;
 
 // Trakt: the client id is public (the app ships it too); the token key
 // encrypts users' tokens at rest. PKCE needs no client secret.
@@ -357,8 +364,9 @@ async function profileRoute(req, res, url) {
     return send(res, 200, profile());
   }
   if (route === 'POST /profile/avatar') {
+    if (!reviewPicture) throw new HttpError(503, 'Picture review is unavailable right now. Try again later.');
     if (!isTester(token) && !avatarUploads(uid)) {
-      throw new HttpError(429, 'Too many new pictures. Try again in an hour.');
+      throw new HttpError(429, 'Too many new pictures. Try again tomorrow.');
     }
     const raw = await readBytes(req, 1_000_000);
     const sharp = require('sharp');
@@ -373,7 +381,7 @@ async function profileRoute(req, res, url) {
     }
     let result;
     try {
-      result = await moderation.review(png);
+      result = await reviewPicture(await sharp(png).jpeg({ quality: 80 }).toBuffer());
     } catch (e) {
       console.error('moderation', e.message);
       throw new HttpError(503, 'Picture review is unavailable right now. Try again later.');
@@ -381,8 +389,10 @@ async function profileRoute(req, res, url) {
     if (!result.ok) {
       console.log('avatar rejected', result.reason);
       // Kept for an hour, so the user can ask for a manual review.
-      const review = await sharp(png).webp({ quality: 85 }).toBuffer();
-      const appealToken = appeals.hold(uid, email, result.reason, result.scores, review);
+      const appealToken = result.appeal
+        ? appeals.hold(uid, email, result.reason, result.scores,
+          await sharp(png).webp({ quality: 85 }).toBuffer())
+        : undefined;
       return send(res, 422, { error: result.message, reason: result.reason, appealToken });
     }
     // Re-encoded here too: strips metadata (GPS, camera) whatever the app sent.

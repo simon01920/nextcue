@@ -318,7 +318,7 @@ void main() {
     expect(friendlyFirebaseError('invalid-credential', 'Login'),
         'Incorrect email or password.');
     expect(friendlyFirebaseError('weird-code', 'Login'),
-        'Login failed (weird-code).');
+        'That didn’t work (weird-code). Try again.');
   });
 
   test('watching an episode adds the show; an explicit status stays', () async {

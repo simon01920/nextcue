@@ -113,7 +113,7 @@ void main() {
     await t.pumpWidget(ChangeNotifierProvider.value(
         value: auth, child: const MaterialApp(home: VerifyEmailScreen(codes: false))));
     expect(find.byKey(const Key('verifyCodeField')), findsNothing);
-    expect(find.text("I'VE OPENED THE LINK"), findsOneWidget);
+    expect(find.text('I’VE OPENED THE LINK'), findsOneWidget);
     expect(find.textContaining('confirmation link'), findsOneWidget);
   });
 }

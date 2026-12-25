@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../data/repository.dart';
 import '../models/models.dart';
 import '../services/auth_service.dart';
@@ -23,7 +24,7 @@ int commentWords(String text) =>
 /// words. (English only and spoiler marking are shown as notices; nothing
 /// app-specific is ever added to the text, or Trakt may block the app.)
 String? commentProblem(String text) =>
-    commentWords(text) < 5 ? 'Write at least 5 words.' : null;
+    commentWords(text) < 5 ? l10n.commentMinWords : null;
 
 /// Trakt turns comments of 200+ words into reviews.
 bool isReview(String text) => commentWords(text) >= 200;
@@ -41,25 +42,23 @@ Future<bool> ensureTraktConnected(BuildContext context) async {
   if (email == demoEmail) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(
-          content: Text('Commenting needs your own account. The demo '
-              'account is for looking around.')));
+      ..showSnackBar(SnackBar(
+          content: Text(l10n.commentDemo)));
     return false;
   }
   if (trakt.connected) return true;
   final go = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('Connect Trakt to join'),
-      content: const Text('Comments, replies and likes are posted with your '
-          'Trakt account. Connect it once in Settings.'),
+      title: Text(l10n.commentConnectTitle),
+      content: Text(l10n.commentConnectBody),
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Not now')),
+            child: Text(l10n.notNow)),
         TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Open Settings')),
+            child: Text(l10n.openSettings)),
       ],
     ),
   );
@@ -119,7 +118,7 @@ class _ComposerState extends State<_Composer> {
     } on TraktException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
-      if (mounted) setState(() => _error = 'Could not post. Try again.');
+      if (mounted) setState(() => _error = l10n.postFailed);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -140,10 +139,10 @@ class _ComposerState extends State<_Composer> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(widget.parent == null ? 'Add a comment' : 'Reply to ${widget.parent!.user}',
+          Text(widget.parent == null ? l10n.addComment : l10n.replyTo(widget.parent!.user),
               style: AppTextStyles.sectionHeader.copyWith(fontSize: 20)),
           const SizedBox(height: AppSpacing.xs),
-          Text('Posted on Trakt in English. At least 5 words.',
+          Text(l10n.commentRules,
               style: AppTextStyles.subtitle),
           const SizedBox(height: AppSpacing.md),
           TextField(
@@ -157,7 +156,7 @@ class _ComposerState extends State<_Composer> {
             style: AppTextStyles.body,
             onChanged: (_) => setState(() => _error = null),
             decoration: InputDecoration(
-              hintText: 'What did you think?',
+              hintText: l10n.commentHint,
               hintStyle: AppTextStyles.subtitle,
               filled: true,
               fillColor: AppColors.surface,
@@ -170,15 +169,15 @@ class _ComposerState extends State<_Composer> {
           const SizedBox(height: AppSpacing.xs),
           Text(
               isReview(_text.text)
-                  ? '$words words: Trakt will post this as a review.'
+                  ? l10n.commentReview(words)
                   : '$words ${words == 1 ? 'word' : 'words'}',
               style: AppTextStyles.subtitle),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: _spoiler,
             onChanged: _busy ? null : (v) => setState(() => _spoiler = v),
-            title: Text('Contains spoilers', style: AppTextStyles.body),
-            subtitle: Text('Others see it hidden until they tap it.',
+            title: Text(l10n.containsSpoilers, style: AppTextStyles.body),
+            subtitle: Text(l10n.containsSpoilersHint,
                 style: AppTextStyles.subtitle),
           ),
           if (_error != null)
@@ -198,7 +197,7 @@ class _ComposerState extends State<_Composer> {
                     borderRadius: BorderRadius.circular(AppRadius.pill)),
                 padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
               ),
-              child: Text(_busy ? 'POSTING…' : 'POST',
+              child: Text(_busy ? caps(l10n.posting) : caps(l10n.post),
                   style: AppTextStyles.buttonPillCaps),
             ),
           ),
@@ -247,14 +246,14 @@ class _CommentsScreenState extends State<CommentsScreen> {
       appBar: AppBar(
         title: Column(
           children: [
-            const Text('Comments'),
-            Text('from Trakt', style: AppTextStyles.subtitle),
+            Text(l10n.comments),
+            Text(l10n.fromTrakt, style: AppTextStyles.subtitle),
           ],
         ),
       ),
       floatingActionButton: context.watch<TraktAuth>().isConfigured
           ? FloatingActionButton(
-              tooltip: 'Write a comment',
+              tooltip: l10n.writeComment,
               onPressed: _write,
               shape: const CircleBorder(),
               child: Icon(Icons.edit, color: AppColors.accentInk),
@@ -266,10 +265,10 @@ class _CommentsScreenState extends State<CommentsScreen> {
             padding: const EdgeInsets.all(AppSpacing.md),
             child: Row(
               children: [
-                Text('SORT BY ', style: AppTextStyles.captionCaps),
-                for (final (label, newest) in const [
-                  ('Popular', false),
-                  ('Newest', true),
+                Text('${caps(l10n.sortBy)} ', style: AppTextStyles.captionCaps),
+                for (final (label, newest) in [
+                  (l10n.popular, false),
+                  (l10n.newest, true),
                 ]) ...[
                   const SizedBox(width: AppSpacing.sm),
                   ChoiceChip(
@@ -287,7 +286,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
               builder: (context, snap) {
                 if (snap.hasError) {
                   return Center(
-                    child: Text("Comments couldn't load. Try again later.",
+                    child: Text(l10n.commentsFailed,
                         style: AppTextStyles.subtitle),
                   );
                 }
@@ -299,7 +298,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
                 final comments = [..._posted, ...snap.data!];
                 if (comments.isEmpty) {
                   return Center(
-                      child: Text('No comments yet.',
+                      child: Text(l10n.noComments,
                           style: AppTextStyles.subtitle));
                 }
                 return ListView(
@@ -371,7 +370,7 @@ class _CommentCardState extends State<CommentCard> {
         onTap: () => setState(() => _revealed = true),
         child: Semantics(
           button: true,
-          label: 'Spoiler. Tap to show.',
+          label: l10n.spoilerTap,
           excludeSemantics: true,
           child: Stack(
             alignment: Alignment.center,
@@ -379,7 +378,7 @@ class _CommentCardState extends State<CommentCard> {
               ImageFiltered(
                   imageFilter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
                   child: body),
-              Text('SPOILER · TAP TO SHOW', style: AppTextStyles.captionCaps),
+              Text(caps(l10n.spoilerTap), style: AppTextStyles.captionCaps),
             ],
           ),
         ),
@@ -414,8 +413,8 @@ class _CommentCardState extends State<CommentCard> {
                     Text(
                         [
                           c.date,
-                          if (c.review) 'Review',
-                          if (c.userRating != null) 'rated ${c.userRating}/10',
+                          if (c.review) l10n.review,
+                          if (c.userRating != null) l10n.ratedOf(c.userRating!),
                         ].where((s) => s.isNotEmpty).join(' · '),
                         style: AppTextStyles.subtitle),
                   ],
@@ -434,7 +433,7 @@ class _CommentCardState extends State<CommentCard> {
                 InkWell(
                   onTap: _toggleLike,
                   child: Icon(_liked ? Icons.favorite : Icons.favorite_border,
-                      semanticLabel: _liked ? 'Unlike' : 'Like',
+                      semanticLabel: _liked ? l10n.unlike : l10n.like,
                       size: 18,
                       color: _liked ? AppColors.accent : AppColors.textMuted),
                 ),
@@ -455,14 +454,14 @@ class _CommentCardState extends State<CommentCard> {
                     Text(
                         c.replies == 0
                             ? '0'
-                            : '${c.replies} ${c.replies == 1 ? 'reply' : 'replies'}',
+                            : l10n.repliesCount(c.replies),
                         style: AppTextStyles.subtitle),
                   ],
                 ),
               ),
               const Spacer(),
               if (c.id != null && context.watch<TraktAuth>().isConfigured)
-                TextButton(onPressed: _reply, child: const Text('Reply')),
+                TextButton(onPressed: _reply, child: Text(l10n.reply)),
             ],
           ),
           for (final r in _myReplies)
@@ -476,7 +475,7 @@ class _CommentCardState extends State<CommentCard> {
               builder: (context, snap) => snap.hasError
                   ? Padding(
                       padding: const EdgeInsets.only(top: AppSpacing.md),
-                      child: Text("Replies couldn't load.",
+                      child: Text(l10n.repliesFailed,
                           style: AppTextStyles.subtitle))
                   : !snap.hasData
                   ? Padding(

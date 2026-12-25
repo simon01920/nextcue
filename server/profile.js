@@ -81,8 +81,8 @@ function profileStore(db, dir) {
   return { get, update, setAvatar, avatarFile, erase };
 }
 
-/** Uploads per uid per hour (each runs two models). */
-function uploadLimiter(max = 30, windowMs = 3600_000) {
+/** Uploads per uid per day: one person can't use up the free daily checks. */
+function uploadLimiter(max = 20, windowMs = 24 * 3600_000) {
   const hits = new Map();
   return (uid, now = Date.now()) => {
     const recent = (hits.get(uid) || []).filter((t) => now - t < windowMs);

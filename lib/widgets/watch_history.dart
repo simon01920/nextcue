@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../data/repository.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
@@ -65,7 +67,7 @@ class _WatchHistorySheet extends StatelessWidget {
                   Icon(Icons.history, color: scheme.onSurface),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
-                    child: Text('Watch history',
+                    child: Text(l10n.watchHistory,
                         style: AppTextStyles.sectionHeader
                             .copyWith(color: scheme.onSurface)),
                   ),
@@ -81,8 +83,7 @@ class _WatchHistorySheet extends StatelessWidget {
                       child: Padding(
                         padding: const EdgeInsets.all(AppSpacing.xl),
                         child: Text(
-                          'Nothing watched yet.\nEpisodes you tick off show up '
-                          'here so you can undo mistakes.',
+                          l10n.historyEmpty,
                           textAlign: TextAlign.center,
                           style: AppTextStyles.subtitle,
                         ),
@@ -138,7 +139,7 @@ class _HistoryRow extends StatelessWidget {
             label: title?.name,
           ),
           title: Text(
-            title?.name ?? 'Loading…',
+            title?.name ?? l10n.loading,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: AppTextStyles.rowTitleList.copyWith(color: scheme.onSurface),
@@ -159,7 +160,7 @@ class _HistoryRow extends StatelessWidget {
               context.read<AppState>().setWatched(episodeId, false);
             },
             icon: const Icon(Icons.undo, size: 18),
-            label: const Text('Unwatch'),
+            label: Text(l10n.unwatch),
           ),
         );
       },
@@ -180,11 +181,11 @@ class _HistoryRow extends StatelessWidget {
 
   static String _ago(DateTime when) {
     final d = DateTime.now().difference(when);
-    if (d.inMinutes < 1) return 'just now';
-    if (d.inHours < 1) return '${d.inMinutes}m ago';
-    if (d.inDays < 1) return '${d.inHours}h ago';
-    if (d.inDays < 30) return '${d.inDays}d ago';
-    return '${(d.inDays / 30).floor()}mo ago';
+    if (d.inMinutes < 1) return l10n.justNow;
+    if (d.inHours < 1) return l10n.minutesAgo(d.inMinutes);
+    if (d.inDays < 1) return l10n.hoursAgo(d.inHours);
+    if (d.inDays < 30) return l10n.daysAgo(d.inDays);
+    return l10n.monthsAgo((d.inDays / 30).floor());
   }
 }
 
@@ -341,19 +342,19 @@ List<_HistoryItem> _historyItems(AppState s, DateTime now) {
 }
 
 String _dayLabel(DateTime? when, DateTime now) {
-  if (when == null) return 'EARLIER';
+  if (when == null) return caps(l10n.earlier);
   final d0 = DateTime(now.year, now.month, now.day);
   final d = DateTime(when.year, when.month, when.day);
   final days = d0.difference(d).inDays;
-  if (days == 0) return 'TODAY';
-  if (days == 1) return 'YESTERDAY';
-  const wd = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
-  const mo = [
-    'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
-    'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'
-  ];
-  final base = '${wd[d.weekday - 1]} ${d.day} ${mo[d.month - 1]}';
-  return d.year == now.year ? base : '$base ${d.year}';
+  if (days == 0) return caps(l10n.today);
+  if (days == 1) return caps(l10n.yesterday);
+  final thisYear = d.year == now.year;
+  return caps((l10n.localeName == 'en'
+          ? DateFormat(thisYear ? 'E d MMM' : 'E d MMM y')
+          : thisYear
+              ? DateFormat.MMMEd()
+              : DateFormat.yMMMEd())
+      .format(d));
 }
 
 /// The history sliver. Put it before the `center` sliver of a
@@ -405,14 +406,14 @@ class _HistoryTopCap extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           Text(
             more
-                ? 'Your last $shown episodes'
-                : "That's everything you've watched",
+                ? l10n.historyLast(shown)
+                : l10n.historyAll,
             style: AppTextStyles.subtitle,
           ),
           if (more)
             TextButton(
               onPressed: () => showWatchHistory(context),
-              child: Text('SEE FULL HISTORY ($total)',
+              child: Text(caps(l10n.historySeeAll(total)),
                   style: AppTextStyles.captionCaps
                       .copyWith(color: AppColors.accentAlt)),
             ),
@@ -487,7 +488,7 @@ class WatchedEpisodeRow extends StatelessWidget {
                       ),
                       if (when != null) ...[
                         const SizedBox(height: 2),
-                        Text('Watched ${_HistoryRow._ago(when)}',
+                        Text(l10n.watchedAgo(_HistoryRow._ago(when)),
                             style: AppTextStyles.microCaps),
                       ],
                     ],
@@ -495,7 +496,7 @@ class WatchedEpisodeRow extends StatelessWidget {
                 ),
                 IconButton(
                   key: ValueKey('unwatch-$episodeId'),
-                  tooltip: 'Mark as not watched',
+                  tooltip: l10n.markNotWatched,
                   onPressed: () => _unwatch(context),
                   icon: Icon(Icons.check_circle,
                       color: AppColors.accent, size: 30),
@@ -516,9 +517,9 @@ class WatchedEpisodeRow extends StatelessWidget {
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger?.hideCurrentSnackBar();
     messenger?.showSnackBar(SnackBar(
-      content: const Text('Marked as not watched'),
+      content: Text(l10n.markedNotWatched),
       action: SnackBarAction(
-        label: 'UNDO',
+        label: caps(l10n.undo),
         onPressed: () => state.restoreWatched(episodeId, at),
       ),
     ));

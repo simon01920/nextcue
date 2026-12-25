@@ -24,14 +24,14 @@ void main() {
       sent.add('${req.method} ${req.url.path} ${req.body}');
       return switch ('${req.method} ${req.url.path}') {
         'POST /profile/avatar' => http.Response(
-            jsonEncode({'error': 'This picture looks too revealing or sexual.', 'appealToken': 't1'}), 422),
+            jsonEncode({'error': 'This picture looks too revealing or sexual.', 'reason': 'sexual', 'appealToken': 't1'}), 422),
         'POST /profile/avatar/appeal' => http.Response(jsonEncode({'appeal': 'pending'}), 200),
         'GET /admin/appeals' => http.Response(
             jsonEncode({
               'appeals': [
                 {
                   'id': 'a1', 'email': 'jane@b.co', 'created': 0, 'reason': 'sexual',
-                  'scores': {'nsfw': {'medium': 0.9}}, 'image': base64Encode([1, 2, 3]),
+                  'scores': {'description': 'a beach', 'sexual': 2}, 'image': base64Encode([1, 2, 3]),
                 }
               ]
             }),

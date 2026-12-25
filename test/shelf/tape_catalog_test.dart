@@ -133,7 +133,7 @@ void main() {
       s.setWatched('series-k:1:1', true);
       expect(c.labelKey('series-k'), isNot(before));
       expect(c.semanticsLabel('series-k'),
-          'Arcane, show, watching, 1 of 9 episodes, next S01 E02');
+          'Arcane, Show, Watching, 1 of 9 episodes, next S01 E02');
       c.dispose();
     });
   });

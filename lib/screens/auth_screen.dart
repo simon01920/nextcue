@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../services/auth_service.dart';
 import '../services/demo_seed.dart';
 import '../theme/tokens.dart';
@@ -52,7 +53,7 @@ class _AuthScreenState extends State<AuthScreen> {
     } on AuthException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Something went wrong. Try again.');
+      if (mounted) setState(() => _error = l10n.errorTryAgain);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -63,7 +64,7 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _forgot() async {
     final email = _email.text.trim();
     if (!email.contains('@')) {
-      setState(() => _error = 'Enter your email above, then tap again.');
+      setState(() => _error = l10n.enterEmailFirst);
       return;
     }
     setState(() {
@@ -76,8 +77,7 @@ class _AuthScreenState extends State<AuthScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'If an account exists for $email, '
-              'a reset link is on its way.',
+              l10n.resetLinkSent(email),
             ),
           ),
         );
@@ -106,7 +106,7 @@ class _AuthScreenState extends State<AuthScreen> {
     } on AuthException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
-      if (mounted) setState(() => _error = 'Something went wrong. Try again.');
+      if (mounted) setState(() => _error = l10n.errorTryAgain);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -128,7 +128,7 @@ class _AuthScreenState extends State<AuthScreen> {
     } on AuthException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Something went wrong. Try again.');
+      if (mounted) setState(() => _error = l10n.errorTryAgain);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -152,7 +152,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 const SizedBox(height: AppSpacing.sm),
                 Center(
                   child: Text(
-                    'Track every show. Miss nothing.',
+                    l10n.tagline,
                     style: AppTextStyles.subtitle,
                   ),
                 ),
@@ -169,7 +169,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 if (_register) ...[
                   _Field(
                     controller: _name,
-                    hint: 'Display name',
+                    hint: l10n.displayName,
                     icon: Icons.person_outline,
                     autofillHints: const [AutofillHints.name],
                   ),
@@ -177,7 +177,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 ],
                 _Field(
                   controller: _email,
-                  hint: 'Email',
+                  hint: l10n.email,
                   icon: Icons.mail_outline,
                   keyboardType: TextInputType.emailAddress,
                   autofillHints: const [AutofillHints.email, AutofillHints.username],
@@ -185,7 +185,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 const SizedBox(height: AppSpacing.md),
                 _Field(
                   controller: _password,
-                  hint: 'Password',
+                  hint: l10n.password,
                   icon: Icons.lock_outline,
                   obscure: true,
                   autofillHints: [
@@ -209,7 +209,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     child: TextButton(
                       onPressed: _busy ? null : _forgot,
                       child: Text(
-                        'Forgot password?',
+                        l10n.forgotPassword,
                         style: AppTextStyles.linkText,
                       ),
                     ),
@@ -243,7 +243,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                     )
                     : BrandButton(
-                      label: _register ? 'CREATE ACCOUNT' : 'LOG IN',
+                      label: _register ? caps(l10n.createAccount) : caps(l10n.logIn),
                       onTap: _submit,
                     ),
                 if (context.read<AuthController>().supportsApple) ...[
@@ -253,7 +253,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     onPressed: _busy ? null : _apple,
                     icon: const Icon(Icons.apple, size: 22),
                     label: Text(
-                      'CONTINUE WITH APPLE',
+                      caps(l10n.continueWithApple),
                       style: AppTextStyles.buttonPillCaps.copyWith(
                         color: AppColors.isLight ? Colors.white : Colors.black,
                       ),
@@ -279,7 +279,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     onPressed: _busy ? null : _google,
                     icon: const _GoogleG(),
                     label: Text(
-                      'CONTINUE WITH GOOGLE',
+                      caps(l10n.continueWithGoogle),
                       style: AppTextStyles.buttonPillCaps.copyWith(
                         color: AppColors.textPrimary,
                       ),
@@ -305,8 +305,8 @@ class _AuthScreenState extends State<AuthScreen> {
                         }),
                     child: Text(
                       _register
-                          ? 'Already have an account?  Log in'
-                          : "Don't have an account?  Register",
+                          ? '${l10n.haveAccount}  ${l10n.logIn}'
+                          : '${l10n.noAccount}  ${l10n.register}',
                       style: AppTextStyles.linkText,
                     ),
                   ),
@@ -324,7 +324,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                   ),
                   child: Text(
-                    'TRY THE DEMO',
+                    caps(l10n.tryDemo),
                     style: AppTextStyles.buttonPillCaps.copyWith(
                       color: AppColors.textPrimary,
                     ),
@@ -333,7 +333,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 const SizedBox(height: AppSpacing.sm),
                 Center(
                   child: Text(
-                    'Preloaded account with shows to explore',
+                    l10n.tryDemoHint,
                     style: AppTextStyles.subtitle,
                   ),
                 ),
@@ -381,7 +381,7 @@ class _Tabs extends StatelessWidget {
       );
     }
 
-    return Row(children: [tab('LOG IN', false), tab('REGISTER', true)]);
+    return Row(children: [tab(caps(l10n.logIn), false), tab(caps(l10n.register), true)]);
   }
 }
 
@@ -445,7 +445,7 @@ class _FieldState extends State<_Field> {
           ),
           if (w.obscure)
             IconButton(
-              tooltip: _shown ? 'Hide password' : 'Show password',
+              tooltip: _shown ? l10n.hidePassword : l10n.showPassword,
               icon: Icon(_shown ? Icons.visibility_off : Icons.visibility,
                   size: 20, color: AppColors.textMuted),
               onPressed: () => setState(() => _shown = !_shown),

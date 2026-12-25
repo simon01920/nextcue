@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../data/repository.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
@@ -52,7 +53,7 @@ class _ShowsScreenState extends State<ShowsScreen> {
       children: [
         TopTabs(
           key: const Key('showsTopTabs'),
-          labels: const ['WATCH LIST', 'UPCOMING'],
+          labels: [caps(l10n.watchList), caps(l10n.upcoming)],
           index: _tabIndex,
           onChanged: (i) =>
               context.go('/shows/${i == 0 ? 'watchlist' : 'upcoming'}'),
@@ -188,9 +189,9 @@ class _WatchlistBodyState extends State<_WatchlistBody> {
         final entries = snap.data!;
         if (entries.isEmpty) {
           return EmptyState(
-            title: 'Your watchlist is empty!',
-            subtitle: 'Add shows you want to watch.',
-            ctaLabel: 'BROWSE ALL SHOWS',
+            title: l10n.watchlistEmpty,
+            subtitle: l10n.watchlistEmptyHint,
+            ctaLabel: caps(l10n.browseAllShows),
             onCta: () => context.go('/explore/discover'),
           );
         }
@@ -237,11 +238,11 @@ class _WatchlistBodyState extends State<_WatchlistBody> {
             ),
             if (caughtUp.isNotEmpty)
               SliverToBoxAdapter(child: _CaughtUpSection(entries: caughtUp)),
-            ..._section('CONTINUE WATCHING', continueWatching),
+            ..._section(caps(l10n.continueWatching), continueWatching),
             // After the active pile, never between a show and its check.
             const SliverToBoxAdapter(child: AdSlot(placement: 'watchlist')),
-            ..._section("HAVEN'T WATCHED FOR A WHILE", stale),
-            ..._section('NOT STARTED', notStarted),
+            ..._section(caps(l10n.staleShows), stale),
+            ..._section(caps(l10n.notStarted), notStarted),
             // Bottom inset keeps the last row clear of the floating glass nav.
             SliverPadding(
               padding: EdgeInsets.only(
@@ -372,17 +373,17 @@ class _UpcomingBodyState extends State<_UpcomingBody> {
         ];
         if (items.isEmpty && all.isNotEmpty) {
           return EmptyState(
-            title: 'Everything is filtered out',
-            subtitle: 'Change the network filter in Settings > Upcoming.',
-            ctaLabel: 'FILTER NETWORKS',
+            title: l10n.allFiltered,
+            subtitle: l10n.allFilteredHint,
+            ctaLabel: caps(l10n.filterNetworks),
             onCta: () => context.push('/settings/networks'),
           );
         }
         if (items.isEmpty) {
-          return const EmptyState(
-            title: 'Nothing upcoming yet!',
-            subtitle: 'Episodes of shows you track will show up here.',
-            ctaLabel: 'BROWSE ALL SHOWS',
+          return EmptyState(
+            title: l10n.nothingUpcoming,
+            subtitle: l10n.nothingUpcomingHint,
+            ctaLabel: caps(l10n.browseAllShows),
           );
         }
         if (widget.calendar) return _UpcomingCalendar(items: items);
@@ -393,9 +394,9 @@ class _UpcomingBodyState extends State<_UpcomingBody> {
           padding:
               EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
           children: [
-            if (thisWeek.isNotEmpty) const SectionChip('THIS WEEK'),
+            if (thisWeek.isNotEmpty) SectionChip(caps(l10n.thisWeek)),
             for (final it in thisWeek) UpcomingRow(item: it),
-            if (later.isNotEmpty) const SectionChip('LATER'),
+            if (later.isNotEmpty) SectionChip(caps(l10n.later)),
             for (final it in later) UpcomingRow(item: it),
           ],
         );
@@ -422,7 +423,7 @@ class _HistoryHint extends StatelessWidget {
             Icon(Icons.keyboard_double_arrow_up,
                 size: 14, color: AppColors.textDisabled),
             const SizedBox(width: AppSpacing.xs),
-            Text('Scroll up for recently watched',
+            Text(l10n.scrollUpForHistory,
                 style: AppTextStyles.microCaps),
           ],
         ),
@@ -488,7 +489,9 @@ class _UpcomingGrid extends StatelessWidget {
                           borderRadius: BorderRadius.circular(AppRadius.sm),
                         ),
                         child: Text(
-                          days == null || days <= 0 ? 'TODAY' : '${days}d',
+                          days == null || days <= 0
+                              ? caps(l10n.today)
+                              : l10n.daysShort(days),
                           style: AppTextStyles.microCaps
                               .copyWith(color: AppColors.accentInk),
                         ),
@@ -584,9 +587,12 @@ class _UpcomingCalendarState extends State<_UpcomingCalendar> {
         ),
         Row(
           children: [
-            for (final d in const ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'])
+            // 1 January 2024 was a Monday.
+            for (var i = 1; i <= 7; i++)
               Expanded(
-                child: Text(d,
+                child: Text(
+                    caps(DateFormat.E().format(DateTime(2024, 1, i))),
+                    maxLines: 1,
                     textAlign: TextAlign.center,
                     style: AppTextStyles.microCaps),
               ),
@@ -627,7 +633,7 @@ class _UpcomingCalendarState extends State<_UpcomingCalendar> {
           if (selectedItems.isEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-              child: Text('Nothing airing this day.',
+              child: Text(l10n.nothingAiring,
                   style: AppTextStyles.subtitle),
             )
           else
@@ -733,7 +739,7 @@ class _CaughtUpSectionState extends State<_CaughtUpSection> {
                 const Icon(Icons.task_alt,
                     size: 18, color: AppColors.success),
                 const SizedBox(width: AppSpacing.sm),
-                Text('CAUGHT UP (${widget.entries.length})',
+                Text(caps(l10n.caughtUpCount(widget.entries.length)),
                     style: AppTextStyles.captionCaps
                         .copyWith(color: AppColors.textSecondary)),
                 const Spacer(),
@@ -792,7 +798,7 @@ class _ErrorBody extends StatelessWidget {
               Icon(Icons.warning_amber_rounded,
                   size: 40, color: AppColors.textPrimary),
               const SizedBox(height: AppSpacing.md),
-              Text('Loading failed.', style: AppTextStyles.body),
+              Text(l10n.loadingFailed, style: AppTextStyles.body),
               const SizedBox(height: AppSpacing.xs),
               Text(error,
                   maxLines: 2,
@@ -844,7 +850,7 @@ class EpisodeRow extends StatelessWidget {
                   const SizedBox(height: AppSpacing.sm),
                   Row(
                     children: [
-                      Text(ep?.code ?? 'All caught up',
+                      Text(ep?.code ?? l10n.allCaughtUp,
                           style: AppTextStyles.rowTitleList),
                       CountBadge(entry.unwatchedAhead),
                     ],
@@ -900,7 +906,7 @@ class EpisodeRow extends StatelessWidget {
                     duration: const Duration(seconds: 3),
                     backgroundColor: AppColors.surfaceElevated,
                     content: Text(
-                      '${entry.title.name} ${prevEp.code} unwatched',
+                      l10n.unwatchedSnack(entry.title.name, prevEp.code),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.body,
@@ -921,13 +927,13 @@ class EpisodeRow extends StatelessWidget {
                 duration: const Duration(seconds: 4),
                 backgroundColor: AppColors.surfaceElevated,
                 content: Text(
-                  '${entry.title.name} ${ep.code} marked watched',
+                  l10n.watchedSnack(entry.title.name, ep.code),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.body,
                 ),
                 action: SnackBarAction(
-                  label: 'UNDO',
+                  label: caps(l10n.undo),
                   textColor: AppColors.accentAlt,
                   onPressed: () => state.setWatched(ep.id, false),
                 ),
@@ -972,7 +978,7 @@ class UpcomingRow extends StatelessWidget {
                     style: AppTextStyles.subtitle),
                 if (item.isLatest) ...[
                   const SizedBox(height: AppSpacing.sm),
-                  const _Badge('LATEST'),
+                  _Badge(caps(l10n.latest)),
                 ],
               ],
             ),
@@ -997,14 +1003,14 @@ class _RightMeta extends StatelessWidget {
           Text('${item.daysUntil}',
               style: AppTextStyles.rowTitle
                   .copyWith(fontSize: 22, fontWeight: FontWeight.w800)),
-          Text('DAYS', style: AppTextStyles.microCaps),
+          Text(caps(l10n.days), style: AppTextStyles.microCaps),
         ],
       );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        Text(item.airTime ?? 'Today',
+        Text(item.airTime ?? l10n.today,
             style: AppTextStyles.subtitle
                 .copyWith(color: AppColors.textSecondary)),
         if (item.network != null)

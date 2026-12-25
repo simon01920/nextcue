@@ -98,7 +98,7 @@ void main() {
     expect(renderer.isIdle, isTrue);
     expect(renderer.rowCount, greaterThanOrEqualTo(1));
     // Labels came from the repository's titles.
-    expect(find.bySemanticsLabel(RegExp('^Your Lie in April, show, watching')),
+    expect(find.bySemanticsLabel(RegExp('^Your Lie in April, Show, Watching')),
         findsOneWidget);
   });
 
@@ -244,7 +244,7 @@ void main() {
     ));
     await settle(tester, rounds: 40, frame: const Duration(milliseconds: 100));
     expect(find.byType(ShelfBayView), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('^Your Lie in April, show, completed')),
+    expect(find.bySemanticsLabel(RegExp('^Your Lie in April, Show, Completed')),
         findsOneWidget);
     await tester.pump(const Duration(seconds: 6));
   });

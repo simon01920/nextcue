@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../data/repository.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
@@ -39,9 +40,9 @@ class _MoviesScreenState extends State<MoviesScreen> {
     final repo = context.read<ContentRepository>();
     final body = _tabIndex == 1
         ? EmptyState(
-            title: 'Your upcoming list is empty!',
-            subtitle: 'Add movies you want to watch.',
-            ctaLabel: 'BROWSE ALL MOVIES',
+            title: l10n.upcomingMoviesEmpty,
+            subtitle: l10n.upcomingMoviesHint,
+            ctaLabel: caps(l10n.browseAllMovies),
             onCta: () => context.go('/explore/discover'),
           )
         : FutureBuilder<List<MediaTitle>>(
@@ -67,7 +68,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
       key: const Key('moviesScreen'),
       children: [
         TopTabs(
-          labels: const ['WATCH LIST', 'UPCOMING'],
+          labels: [caps(l10n.watchList), caps(l10n.upcoming)],
           index: _tabIndex,
           onChanged: (i) =>
               context.go('/movies/${i == 0 ? 'watchlist' : 'upcoming'}'),
@@ -120,7 +121,7 @@ class _MovieGrid extends StatelessWidget {
     final cols = AppBreakpoints.gridColumns(MediaQuery.sizeOf(context).width);
     return CustomScrollView(
       slivers: [
-        const SliverToBoxAdapter(child: SectionChip('WATCH NEXT')),
+        SliverToBoxAdapter(child: SectionChip(caps(l10n.watchNext))),
         SliverPadding(
           padding: EdgeInsets.only(
               left: AppSpacing.md,
@@ -189,7 +190,7 @@ class _MovieList extends StatelessWidget {
             parent: BouncingScrollPhysics()),
         padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
         children: [
-          const SectionChip('WATCH NEXT'),
+          SectionChip(caps(l10n.watchNext)),
           for (final m in movies) _MovieRow(movie: m),
         ],
       ),

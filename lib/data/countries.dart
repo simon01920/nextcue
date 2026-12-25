@@ -1,7 +1,13 @@
-/// ISO 3166-1 alpha-2 code -> English name, for the profile's country.
-final Map<String, String> countries = Map.fromEntries(_raw
-    .split('|')
-    .map((e) => MapEntry(e.substring(0, 2), e.substring(3))));
+import '../l10n/country_names.dart';
+import '../l10n/l10n.dart';
+
+/// ISO 3166-1 alpha-2 code -> name in the app's language, in its order.
+Map<String, String> get countries =>
+    _parsed[l10n.localeName] ??= Map.fromEntries(
+        (countryNames[l10n.localeName] ?? _raw)
+            .split('|')
+            .map((e) => MapEntry(e.substring(0, 2), e.substring(3))));
+final _parsed = <String, Map<String, String>>{};
 
 /// The flag emoji for an ISO code ("SK" -> regional indicators S, K).
 String flagOf(String code) => String.fromCharCodes(

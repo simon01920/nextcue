@@ -6,7 +6,7 @@ const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 
 const { cleanProfile, profileStore, uploadLimiter } = require('../profile');
-const { verdict, CLIP_LABELS } = require('../moderation');
+const { verdict, reviewer } = require('../moderation');
 
 const now = new Date('2026-12-12');
 
@@ -57,26 +57,39 @@ test('uploadLimiter allows max per window per uid', () => {
   assert.ok(allow('a', 1500));
 });
 
-function clipWith(scores) {
-  const clip = Object.fromEntries(CLIP_LABELS.map(([l]) => [l, 0]));
-  const rest = 1 - Object.values(scores).reduce((a, b) => a + b, 0);
-  clip[CLIP_LABELS[0][0]] = rest;
-  return { ...clip, ...scores };
-}
+const fine = { description: 'a cat', sexual: 0, minor: false, gore: 0, self_harm: 0, hate: 0 };
 
-test('verdict: ordinary pictures pass, explicit, gory and extremist ones do not', () => {
-  const label = (cat) => CLIP_LABELS.find(([, c]) => c === cat)[0];
-  const lv = (neutral, low, medium, high) => ({ neutral, low, medium, high });
-  const safe = lv(0.97, 0.02, 0.01, 0);
-  assert.ok(verdict({ nsfw: safe, clip: clipWith({}) }).ok);
-  // The calibration pair: cleavage passes, a large underboob does not.
-  assert.ok(verdict({ nsfw: lv(0.46, 0, 0.52, 0.01), clip: clipWith({}) }).ok);
-  assert.strictEqual(verdict({ nsfw: lv(0, 0, 0.99, 0), clip: clipWith({}) }).reason, 'sexual');
-  assert.ok(verdict({ nsfw: lv(0.2, 0.7, 0.1, 0), clip: clipWith({}) }).ok); // swimwear
-  assert.strictEqual(verdict({ nsfw: lv(0, 0, 0.3, 0.7), clip: clipWith({}) }).reason, 'sexual');
-  assert.strictEqual(verdict({ nsfw: safe, clip: clipWith({ [label('gore')]: 0.7 }) }).reason, 'gore');
-  assert.ok(verdict({ nsfw: safe, clip: clipWith({ [label('gore')]: 0.5 }) }).ok); // a dark poster
-  assert.strictEqual(verdict({ nsfw: safe, clip: clipWith({ [label('hate')]: 0.7 }) }).reason, 'hate');
-  assert.strictEqual(verdict({ nsfw: safe, clip: clipWith({ 'a hammer and sickle': 0.6 }) }).reason, 'hate');
-  assert.strictEqual(verdict({ nsfw: safe, clip: clipWith({ [label('self_harm')]: 0.5 }) }).reason, 'self_harm');
+test('verdict: mild pictures pass, explicit, gory and extremist ones do not', () => {
+  assert.ok(verdict(fine).ok);
+  // Swimwear, a horror poster, a film about the war.
+  assert.ok(verdict({ ...fine, sexual: 1, gore: 1, self_harm: 1, hate: 1 }).ok);
+  for (const reason of ['sexual', 'gore', 'self_harm', 'hate']) {
+    const v = verdict({ ...fine, [reason]: 2 });
+    assert.strictEqual(v.reason, reason);
+    assert.ok(v.appeal, 'a person can look again');
+  }
+  const child = verdict({ ...fine, minor: true });
+  assert.strictEqual(child.reason, 'minor');
+  assert.strictEqual(child.appeal, false, 'never stored or shown to a reviewer');
+});
+
+test('reviewer: sends only the picture, and anything but a full answer is refused', async () => {
+  const answer = (body, status = 200) => reviewer({
+    accountId: 'acc',
+    token: 'tok',
+    fetch: async (url, init) => {
+      assert.match(url, /\/accounts\/acc\/ai\/run\/@cf\//);
+      assert.strictEqual(init.headers.Authorization, 'Bearer tok');
+      assert.ok(init.body.includes(Buffer.from('jpeg').toString('base64')));
+      return new Response(JSON.stringify(body), { status });
+    },
+  })(Buffer.from('jpeg'));
+  const says = (g) => ({ result: { choices: [{ message: { content: JSON.stringify(g) } }] } });
+
+  assert.deepStrictEqual(await answer(says(fine)), { ok: true, scores: fine });
+  assert.strictEqual((await answer(says({ ...fine, hate: 2 }))).reason, 'hate');
+  await assert.rejects(answer(says({ ...fine, sexual: undefined })), /sexual/);
+  await assert.rejects(answer(says({ ...fine, minor: 'no' })), /minor/);
+  await assert.rejects(answer({ result: { response: 'Sure! It is safe.' } }));
+  await assert.rejects(answer({ errors: [] }, 429), /429/); // the free quota is used up
 });

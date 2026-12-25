@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../data/repository.dart';
 import '../models/models.dart';
 import '../theme/tokens.dart';
@@ -13,7 +14,7 @@ class FollowingScreen extends StatelessWidget {
     final repo = context.read<ContentRepository>();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Following'),
+        title: Text(l10n.following),
         actions: const [
           Padding(
             padding: EdgeInsets.only(right: AppSpacing.md),
@@ -36,7 +37,7 @@ class FollowingScreen extends StatelessWidget {
                   Icon(Icons.search,
                       color: AppColors.textDisabled, size: 20),
                   const SizedBox(width: AppSpacing.sm),
-                  Text('Search following',
+                  Text(l10n.searchFollowing,
                       style: AppTextStyles.body
                           .copyWith(color: AppColors.textDisabled)),
                 ],
@@ -47,7 +48,7 @@ class FollowingScreen extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: Text('People you follow',
+              child: Text(l10n.peopleYouFollow,
                   style: AppTextStyles.rowTitleList),
             ),
           ),
@@ -99,7 +100,7 @@ class _PersonRowState extends State<_PersonRow> {
               children: [
                 Text(widget.person.name, style: AppTextStyles.rowTitleList),
                 if (widget.person.followsYou)
-                  Text('FOLLOWS YOU', style: AppTextStyles.microCaps),
+                  Text(caps(l10n.followsYou), style: AppTextStyles.microCaps),
               ],
             ),
           ),
@@ -114,7 +115,7 @@ class _PersonRowState extends State<_PersonRow> {
                 borderRadius: BorderRadius.circular(AppRadius.pill),
               ),
               child: Text(
-                _following ? 'FOLLOWING' : 'FOLLOW',
+                _following ? caps(l10n.following) : caps(l10n.follow),
                 style: AppTextStyles.microCaps.copyWith(
                     color: _following
                         ? AppColors.textPrimary

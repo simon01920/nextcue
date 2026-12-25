@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../theme/tokens.dart';
 
 /// Notifications. TV Time's own endpoint was erroring during recon, so the
@@ -33,7 +34,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Notifications')),
+      appBar: AppBar(title: Text(l10n.notifications)),
       body: _loading
           ? Center(
               child: CircularProgressIndicator(color: AppColors.accent))
@@ -90,7 +91,7 @@ class _FailedState extends StatelessWidget {
           Icon(Icons.warning_amber_rounded,
               size: 40, color: AppColors.textPrimary),
           const SizedBox(height: AppSpacing.md),
-          Text('Loading failed.', style: AppTextStyles.body),
+          Text(l10n.loadingFailed, style: AppTextStyles.body),
           const SizedBox(height: AppSpacing.md),
           GestureDetector(
             onTap: onReload,
@@ -101,7 +102,7 @@ class _FailedState extends StatelessWidget {
                 border: Border.all(color: AppColors.textPrimary),
                 borderRadius: BorderRadius.circular(AppRadius.pill),
               ),
-              child: Text('RELOAD',
+              child: Text(caps(l10n.reload),
                   style: AppTextStyles.captionCaps
                       .copyWith(color: AppColors.textPrimary)),
             ),

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../l10n/l10n.dart';
 import '../services/trakt_sync.dart';
 import '../theme/tokens.dart';
 
@@ -108,17 +109,17 @@ class TraktConnectCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Trakt', style: AppTextStyles.sectionHeader),
-                    Text('Not connected', style: AppTextStyles.subtitle),
+                    Text(l10n.notConnected, style: AppTextStyles.subtitle),
                   ],
                 ),
               ),
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          perk(Icons.sync, 'Two-way sync of history, ratings and watchlist'),
-          perk(Icons.devices, 'Connect once, works on all your devices'),
-          perk(Icons.forum_outlined, 'Read and write comments on every title'),
-          perk(Icons.auto_awesome, 'Better recommendations from your taste'),
+          perk(Icons.sync, l10n.traktPerkSync),
+          perk(Icons.devices, l10n.traktPerkDevices),
+          perk(Icons.forum_outlined, l10n.traktPerkComments),
+          perk(Icons.auto_awesome, l10n.traktPerkTaste),
           const SizedBox(height: AppSpacing.md),
           if (blockedReason != null)
             Text(
@@ -129,7 +130,7 @@ class TraktConnectCard extends StatelessWidget {
             )
           else
             _TraktButton(
-              label: 'Connect with Trakt',
+              label: l10n.connectTrakt,
               icon: null,
               onTap: onConnect,
             ),
@@ -156,10 +157,10 @@ class TraktConnectedCard extends StatelessWidget {
 
   static String ago(DateTime t) {
     final d = DateTime.now().difference(t);
-    if (d.inSeconds < 60) return 'just now';
-    if (d.inMinutes < 60) return '${d.inMinutes} min ago';
-    if (d.inHours < 24) return '${d.inHours} h ago';
-    return '${d.inDays} d ago';
+    if (d.inSeconds < 60) return l10n.justNow;
+    if (d.inMinutes < 60) return l10n.minutesAgo(d.inMinutes);
+    if (d.inHours < 24) return l10n.hoursAgo(d.inHours);
+    return l10n.daysAgo(d.inDays);
   }
 
   @override
@@ -167,10 +168,10 @@ class TraktConnectedCard extends StatelessWidget {
     final last = sync.lastSync;
     final status =
         sync.busy
-            ? 'Syncing now…'
+            ? l10n.syncingNow
             : last == null
-            ? 'Not synced yet'
-            : 'Synced ${ago(last)}';
+            ? l10n.notSyncedYet
+            : l10n.syncedAgo(ago(last));
     return _TraktSurface(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -194,7 +195,7 @@ class TraktConnectedCard extends StatelessWidget {
                         const SizedBox(width: 4),
                         Flexible(
                           child: Text(
-                            'Connected as ${username ?? 'your Trakt account'}',
+                            l10n.traktConnectedAs(username ?? l10n.traktYourAccount),
                             overflow: TextOverflow.ellipsis,
                             style: AppTextStyles.subtitle,
                           ),
@@ -208,7 +209,7 @@ class TraktConnectedCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           _TraktButton(
-            label: sync.busy ? 'Syncing…' : 'Sync now',
+            label: sync.busy ? l10n.syncingNow : l10n.syncNow,
             icon: Icons.sync,
             spinning: sync.busy,
             onTap:
@@ -223,7 +224,7 @@ class TraktConnectedCard extends StatelessWidget {
           Center(
             child: Text(
               sync.pending > 0
-                  ? '$status · ${sync.pending} change${sync.pending == 1 ? '' : 's'} waiting to send'
+                  ? '$status · ${l10n.changesWaiting(sync.pending)}'
                   : status,
               style: AppTextStyles.subtitle,
             ),
@@ -248,12 +249,11 @@ class TraktConnectedCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           SwitchListTile.adaptive(
             contentPadding: EdgeInsets.zero,
-            title: Text('Auto-sync', style: AppTextStyles.body),
+            title: Text(l10n.autoSync, style: AppTextStyles.body),
             subtitle: Text(
               sync.autoSync
-                  ? 'Changes sync within seconds and Trakt is checked '
-                      'when you open the app and every 15 minutes'
-                  : 'Nothing syncs until you tap Sync now',
+                  ? l10n.autoSyncOn
+                  : l10n.autoSyncOff,
               style: AppTextStyles.subtitle,
             ),
             value: sync.autoSync,
@@ -264,7 +264,7 @@ class TraktConnectedCard extends StatelessWidget {
             child: ExpansionTile(
               tilePadding: EdgeInsets.zero,
               childrenPadding: EdgeInsets.zero,
-              title: Text('What to sync', style: AppTextStyles.body),
+              title: Text(l10n.whatToSync, style: AppTextStyles.body),
               subtitle: Text(
                 TraktCategory.values
                     .where(sync.enabled)
@@ -295,7 +295,7 @@ class TraktConnectedCard extends StatelessWidget {
             child: TextButton(
               onPressed: onDisconnect,
               child: Text(
-                'Disconnect Trakt',
+                l10n.disconnectTrakt,
                 style: AppTextStyles.captionCaps.copyWith(
                   color: AppColors.error,
                 ),
@@ -416,7 +416,7 @@ Future<void> showTraktAppLimitNotice(BuildContext context) {
                     const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: Text(
-                        'Trakt app limit reached',
+                        l10n.traktLimitTitle,
                         style: AppTextStyles.sectionHeader,
                       ),
                     ),
@@ -424,26 +424,23 @@ Future<void> showTraktAppLimitNotice(BuildContext context) {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Text(
-                  'Your Trakt account already has the most connected apps a '
-                  'free account allows, so Trakt didn\'t let NextCue connect.',
+                  l10n.traktLimitBody,
                   style: AppTextStyles.body,
                 ),
                 const SizedBox(height: AppSpacing.md),
-                Text('To connect NextCue, you can:', style: AppTextStyles.body),
+                Text(l10n.traktLimitYouCan, style: AppTextStyles.body),
                 const SizedBox(height: AppSpacing.sm),
                 _limitStep(
                   '1',
-                  'Disconnect an app you no longer use on trakt.tv, '
-                      'then tap Connect with Trakt again.',
+                  l10n.traktLimitDisconnect,
                 ),
                 _limitStep(
                   '2',
-                  'Or get Trakt VIP, which lets you connect more '
-                      'apps.',
+                  l10n.traktLimitVip,
                 ),
                 const SizedBox(height: AppSpacing.md),
                 _TraktButton(
-                  label: 'Manage connected apps',
+                  label: l10n.manageApps,
                   icon: Icons.open_in_new,
                   onTap:
                       () => launchUrl(
@@ -468,7 +465,7 @@ Future<void> showTraktAppLimitNotice(BuildContext context) {
                       shape: const StadiumBorder(),
                     ),
                     child: Text(
-                      'LEARN ABOUT TRAKT VIP',
+                      caps(l10n.learnVip),
                       style: AppTextStyles.buttonPillCaps.copyWith(
                         color: AppColors.textPrimary,
                       ),
@@ -483,10 +480,7 @@ Future<void> showTraktAppLimitNotice(BuildContext context) {
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
-                        'Want NextCue to work without this limit? Supporting '
-                        'NextCue helps us pay for Trakt\'s paid API, which '
-                        'lifts it for everyone. Thank you for your support and '
-                        'understanding.',
+                        l10n.traktSupport,
                         style: AppTextStyles.microCaps.copyWith(
                           letterSpacing: 0,
                           height: 1.4,
@@ -502,7 +496,7 @@ Future<void> showTraktAppLimitNotice(BuildContext context) {
                   alignment: Alignment.centerRight,
                   child: TextButton(
                     onPressed: () => Navigator.pop(ctx),
-                    child: const Text('Close'),
+                    child: Text(l10n.close),
                   ),
                 ),
               ],

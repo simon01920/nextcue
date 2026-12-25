@@ -7,6 +7,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../l10n/l10n.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/glass.dart';
 import '../labels/tape_label_data.dart';
@@ -470,11 +471,11 @@ class _InspectorPageState extends State<_InspectorPage>
     if (g == null) return '';
     final f = _frame;
     String near(int target) => g.circularDelta(f, target).abs() <= 1 ? 'x' : '';
-    if (near(g.front).isNotEmpty) return 'Front cover';
-    if (near(0).isNotEmpty) return 'Spine';
-    if (near(g.front * 2).isNotEmpty) return 'Open side, cassette label';
-    if (near(g.front * 3).isNotEmpty) return 'Back cover';
-    return '${(f * g.stepDeg).round()} degrees';
+    if (near(g.front).isNotEmpty) return l10n.tapeFront;
+    if (near(0).isNotEmpty) return l10n.tapeSpine;
+    if (near(g.front * 2).isNotEmpty) return l10n.tapeOpenSide;
+    if (near(g.front * 3).isNotEmpty) return l10n.tapeBack;
+    return l10n.tapeDegrees((f * g.stepDeg).round());
   }
 
   @override
@@ -520,7 +521,7 @@ class _InspectorPageState extends State<_InspectorPage>
                   child: GestureDetector(
                     onTap: _close,
                     child: Semantics(
-                      label: 'Close',
+                      label: l10n.close,
                       button: true,
                       child: ClipRect(
                         child: BackdropFilter(
@@ -562,10 +563,10 @@ class _InspectorPageState extends State<_InspectorPage>
                 Positioned.fromRect(
                   rect: stage,
                   child: Semantics(
-                    label: 'Tape. Drag sideways to turn it.',
+                    label: l10n.tapeTurnHint,
                     value: _angleLabel(),
-                    increasedValue: 'Turned',
-                    decreasedValue: 'Turned',
+                    increasedValue: l10n.tapeTurned,
+                    decreasedValue: l10n.tapeTurned,
                     onIncrease: () => _rotateBy((_group?.frames ?? 36) ~/ 4),
                     onDecrease: () => _rotateBy(-(_group?.frames ?? 36) ~/ 4),
                     child: GestureDetector(
@@ -585,7 +586,7 @@ class _InspectorPageState extends State<_InspectorPage>
                     child: GlassSurface(
                       stadium: true,
                       child: IconButton(
-                        tooltip: 'Close',
+                        tooltip: l10n.close,
                         icon: Icon(Icons.close, color: AppColors.textPrimary),
                         onPressed: _close,
                       ),

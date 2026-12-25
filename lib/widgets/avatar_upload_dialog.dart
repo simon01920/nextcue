@@ -3,15 +3,10 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../l10n/l10n.dart';
 import '../services/image_drop.dart';
 import '../services/profile_api.dart';
 import '../theme/tokens.dart';
-
-/// The notice shown with a refused picture.
-const avatarRefusedNotice =
-    'The automatic check isn’t perfect: it would rather refuse a fine '
-    'picture than let an inappropriate one through. If you think it got this '
-    'wrong, a person can take a look.';
 
 /// Web: choosing a profile picture. One place to drop, paste (Ctrl+V) or
 /// choose a file, which then shows the picture, that it's being checked,
@@ -76,7 +71,7 @@ class _AvatarUploadDialogState extends State<_AvatarUploadDialog> {
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _error = 'Something went wrong. Try again.');
+      if (mounted) setState(() => _error = l10n.errorTryAgain);
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -102,8 +97,7 @@ class _AvatarUploadDialogState extends State<_AvatarUploadDialog> {
           .pickImage(source: ImageSource.gallery, requestFullMetadata: false);
       if (f != null) await _take(await f.readAsBytes());
     } catch (_) {
-      setState(() => _error = 'This browser can’t open a file picker. '
-          'Drag a picture here or paste one with Ctrl+V.');
+      setState(() => _error = l10n.noFilePicker);
     }
   }
 
@@ -111,7 +105,7 @@ class _AvatarUploadDialogState extends State<_AvatarUploadDialog> {
   Widget build(BuildContext context) {
     final picture = _picture;
     return AlertDialog(
-      title: const Text('Profile photo'),
+      title: Text(l10n.profilePhoto),
       content: SizedBox(
         width: 360,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -130,7 +124,7 @@ class _AvatarUploadDialogState extends State<_AvatarUploadDialog> {
                     Icon(Icons.add_photo_alternate_outlined,
                         size: 40, color: AppColors.textMuted),
                     const SizedBox(height: AppSpacing.sm),
-                    Text('Drop a picture here\nor paste it with Ctrl+V',
+                    Text(l10n.dropPicture,
                         textAlign: TextAlign.center, style: AppTextStyles.subtitle),
                   ])
                 : Stack(alignment: Alignment.center, children: [
@@ -152,13 +146,11 @@ class _AvatarUploadDialogState extends State<_AvatarUploadDialog> {
             liveRegion: true,
             child: Text(
               _working
-                  ? 'Uploading and checking your picture… (the first one can take a few seconds)'
+                  ? l10n.checkingPicture
                   : _appealed
-                      ? 'Sent for review. If it’s approved, it becomes your '
-                          'profile picture; you’ll see the outcome under Profile photo.'
+                      ? l10n.sentForReviewBody
                       : _error ??
-                          'Pictures are checked automatically. Nudity, gore '
-                              'and extremist symbols aren’t allowed.',
+                          '${l10n.pictureRules}\n${l10n.pictureChecked}',
               textAlign: TextAlign.center,
               style: AppTextStyles.subtitle.copyWith(
                   color: _error != null && !_appealed && !_working
@@ -168,14 +160,14 @@ class _AvatarUploadDialogState extends State<_AvatarUploadDialog> {
           ),
           if (_appealToken != null && !_appealed && !_working) ...[
             const SizedBox(height: AppSpacing.sm),
-            Text(avatarRefusedNotice,
+            Text(l10n.pictureRefusedNotice,
                 textAlign: TextAlign.center,
                 style: AppTextStyles.subtitle.copyWith(fontSize: 12)),
             const SizedBox(height: AppSpacing.sm),
             OutlinedButton.icon(
               onPressed: _askForReview,
               icon: const Icon(Icons.how_to_reg_outlined, size: 18),
-              label: const Text('ASK FOR A MANUAL REVIEW'),
+              label: Text(caps(l10n.askForReview)),
             ),
           ],
         ]),
@@ -183,10 +175,10 @@ class _AvatarUploadDialogState extends State<_AvatarUploadDialog> {
       actions: [
         TextButton(
             onPressed: _working ? null : () => Navigator.pop(context, false),
-            child: Text(_appealed ? 'CLOSE' : 'CANCEL')),
+            child: Text(_appealed ? caps(l10n.close) : caps(l10n.cancel))),
         TextButton(
             onPressed: _working ? null : _choose,
-            child: Text(_error != null ? 'CHOOSE ANOTHER' : 'CHOOSE A FILE')),
+            child: Text(_error != null ? caps(l10n.chooseAnother) : caps(l10n.chooseFile))),
       ],
     );
   }

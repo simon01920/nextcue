@@ -7,6 +7,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../l10n/l10n.dart';
 import 'auth_provider_config.dart';
 import 'demo_seed.dart' show demoEmail;
 import 'password_policy.dart';
@@ -44,7 +45,7 @@ abstract class AuthService {
   bool get supportsPasswordReset => false;
 
   Future<void> sendPasswordReset(String email) async =>
-      throw AuthException('Password reset needs an online account.');
+      throw AuthException(l10n.authNeedsOnline);
 
   /// The signed-in user's Firebase ID token, for the NextCue API server
   /// (Trakt connection); null for on-device accounts.
@@ -56,14 +57,14 @@ abstract class AuthService {
   /// Signs in with a Google account. Throws [AuthCancelled] when the user
   /// closes the account picker.
   Future<Account> signInWithGoogle() async =>
-      throw AuthException('Google sign-in needs an online account.');
+      throw AuthException(l10n.authNeedsOnline);
 
   /// Whether [signInWithApple] is offered (Firebase-backed, and enabled in
   /// auth_provider_config.dart once Apple is configured).
   bool get supportsApple => false;
 
   Future<Account> signInWithApple() async =>
-      throw AuthException('Apple sign-in needs an online account.');
+      throw AuthException(l10n.authNeedsOnline);
 
   /// (Re)sends the verification email to the signed-in account. True when
   /// it carries a code to type in ([confirmVerificationCode]); false when
@@ -78,11 +79,11 @@ abstract class AuthService {
   /// which was revoked, so that page always reports "expired".
   /// Confirms the address from a verification link's `oobCode`.
   Future<void> applyVerificationLink(String oobCode) async =>
-      throw AuthException('Links need an online account.');
+      throw AuthException(l10n.authNeedsOnline);
 
   /// Confirms the address with the emailed code.
   Future<void> confirmVerificationCode(String code) async =>
-      throw AuthException('Codes need an online account.');
+      throw AuthException(l10n.authNeedsOnline);
 
   /// The signed-in account re-read from the backend (to pick up a
   /// verification made in another tab or app).
@@ -103,7 +104,7 @@ abstract class AuthService {
 
 /// The user dismissed a sign-in prompt: not an error to show.
 class AuthCancelled extends AuthException {
-  AuthCancelled() : super('Sign-in cancelled.');
+  AuthCancelled() : super(l10n.authCancelled);
 }
 
 class AuthException implements Exception {
@@ -149,13 +150,13 @@ class LocalAuthService extends AuthService {
     final users = await _users(p);
     final key = email.trim().toLowerCase();
     if (key.isEmpty || !key.contains('@')) {
-      throw AuthException('Enter a valid email address.');
+      throw AuthException(l10n.authInvalidEmail);
     }
     if (password.length < 6) {
-      throw AuthException('Password must be at least 6 characters.');
+      throw AuthException(l10n.authShortPassword);
     }
     if (users.containsKey(key)) {
-      throw AuthException('An account with this email already exists.');
+      throw AuthException(l10n.authEmailTaken);
     }
     final salt = DateTime.now().microsecondsSinceEpoch.toString();
     final uid =
@@ -190,10 +191,10 @@ class LocalAuthService extends AuthService {
     final key = email.trim().toLowerCase();
     final u = users[key] as Map<String, dynamic>?;
     if (u == null) {
-      throw AuthException('No account found for this email — register first.');
+      throw AuthException(l10n.authNoAccount);
     }
     if (_hash(password, u['salt'] as String) != u['hash']) {
-      throw AuthException('Incorrect password.');
+      throw AuthException(l10n.authWrongPassword);
     }
     final account = Account(
       uid: u['uid'] as String,
@@ -218,14 +219,14 @@ class LocalAuthService extends AuthService {
   }
 
   Future<String> _sessionEmail() async =>
-      (await restore())?.email ?? (throw AuthException('Not signed in.'));
+      (await restore())?.email ?? (throw AuthException(l10n.authNotSignedIn));
 
   @override
   Future<void> reauthenticate(String? password) async {
     final p = await SharedPreferences.getInstance();
     final u = (await _users(p))[await _sessionEmail()] as Map<String, dynamic>?;
     if (u == null || _hash(password ?? '', u['salt'] as String) != u['hash']) {
-      throw AuthException('Incorrect password.');
+      throw AuthException(l10n.authWrongPassword);
     }
   }
 
@@ -404,7 +405,7 @@ class FirebaseAuthService extends AuthService {
         final account = await GoogleSignIn.instance.authenticate();
         final idToken = account.authentication.idToken;
         if (idToken == null) {
-          throw AuthException('Google did not return an ID token.');
+          throw AuthException(l10n.authGoogleFailed);
         }
         cred = await _auth.signInWithCredential(
           fb.GoogleAuthProvider.credential(idToken: idToken),
@@ -416,7 +417,7 @@ class FirebaseAuthService extends AuthService {
           e.code == GoogleSignInExceptionCode.interrupted) {
         throw AuthCancelled();
       }
-      throw AuthException('Google sign-in failed (${e.code.name}).');
+      throw AuthException(l10n.errorWithCode('Google: ${e.code.name}'));
     } on fb.FirebaseAuthException catch (e) {
       if (e.code == 'popup-closed-by-user' ||
           e.code == 'cancelled-popup-request') {
@@ -475,7 +476,7 @@ class FirebaseAuthService extends AuthService {
   bool get supportsPasswordReset => true;
 
   fb.User get _user =>
-      _auth.currentUser ?? (throw AuthException('Not signed in.'));
+      _auth.currentUser ?? (throw AuthException(l10n.authNotSignedIn));
 
   Future<T> _guard<T>(String action, Future<T> Function() fn) async {
     try {
@@ -528,7 +529,7 @@ class FirebaseAuthService extends AuthService {
       // for the user. 503 means codes aren't set up on the server yet.
       if (status != 503) {
         throw AuthException(
-            body['error'] as String? ?? 'Could not send the code.');
+            serverMessage(body['error'] as String? ?? l10n.codeNotSent));
       }
     } on AuthException {
       rethrow;
@@ -546,11 +547,11 @@ class FirebaseAuthService extends AuthService {
     try {
       r = await _api('/auth/confirm-code', {'code': code});
     } catch (_) {
-      throw AuthException('Could not check the code. Try again.');
+      throw AuthException(l10n.codeNotChecked);
     }
     if (r.$1 != 200) {
-      throw AuthException(r.$2['error'] as String? ??
-          'Could not check the code. Try again.');
+      throw AuthException(serverMessage(
+          r.$2['error'] as String? ?? l10n.codeNotChecked));
     }
     // Pick up emailVerified on this device (and in the ID token).
     await _user.reload();
@@ -607,14 +608,14 @@ class FirebaseAuthService extends AuthService {
               body: jsonEncode({'email': email.trim()}))
           .timeout(const Duration(seconds: 20));
     } catch (_) {
-      throw AuthException('No connection. Try again in a moment.');
+      throw AuthException(l10n.authNoConnection);
     }
     if (res.statusCode == 200) return;
     String? message;
     try {
       message = (jsonDecode(res.body) as Map<String, dynamic>)['error'] as String?;
     } catch (_) {}
-    throw AuthException(message ?? 'Could not send the email. Try again.');
+    throw AuthException(serverMessage(message ?? l10n.emailNotSent));
   }
 }
 
@@ -623,30 +624,30 @@ class FirebaseAuthService extends AuthService {
 /// codes to plain sentences.
 String friendlyFirebaseError(String code, String action) => switch (code) {
   _ when code.startsWith('requests-from-referer') =>
-    'Sign-in is not allowed from this address. Open the app at localhost or the live site.',
-  'invalid-email' => 'Enter a valid email address.',
-  'weak-password' => 'That password is too weak.',
+    l10n.authNotAllowedHere,
+  'invalid-email' => l10n.authInvalidEmail,
+  'weak-password' => l10n.authWeakPassword,
   'expired-action-code' ||
   'invalid-action-code' =>
-    'That link has expired or was already used. Ask for a new email.',
+    l10n.authLinkUsed,
   'requires-recent-login' =>
-    'For security, log out and log in again, then retry.',
+    l10n.authLoginAgain,
   'too-many-requests' when action == 'Sending the email' =>
-    'An email was sent recently. Check your inbox, or wait a minute.',
-  'email-already-in-use' => 'An account with this email already exists.',
+    l10n.authEmailSentRecently,
+  'email-already-in-use' => l10n.authEmailTaken,
   'invalid-credential' ||
   'wrong-password' ||
-  'user-not-found' => 'Incorrect email or password.',
-  'user-disabled' => 'This account has been disabled.',
-  'too-many-requests' => 'Too many attempts. Wait a moment and try again.',
-  'network-request-failed' => 'No connection. Check your network.',
+  'user-not-found' => l10n.authWrongLogin,
+  'user-disabled' => l10n.authDisabled,
+  'too-many-requests' => l10n.authTooManyTries,
+  'network-request-failed' => l10n.authNoConnection,
   'operation-not-allowed' =>
-    'This sign-in method is not enabled for this app yet.',
+    l10n.authMethodOff,
   'account-exists-with-different-credential' =>
-    'This email already has an account. Log in with your password.',
-  'popup-blocked' => 'Allow pop-ups for this site, then try again.',
-  'unauthorized-domain' => 'This domain is not authorized for sign-in yet.',
-  _ => '$action failed ($code).',
+    l10n.authUsePassword,
+  'popup-blocked' => l10n.authAllowPopups,
+  'unauthorized-domain' => l10n.authNotAllowedHere,
+  _ => l10n.errorWithCode(code),
 };
 
 /// App-facing auth state. Router redirects hang off this notifier.
@@ -680,7 +681,7 @@ class AuthController extends ChangeNotifier {
     if (email.trim().toLowerCase() != demoEmail) {
       final problems = passwordProblems(password, email: email, name: name);
       if (problems.isNotEmpty) {
-        throw AuthException('Password needs: ${problems.join(', ').toLowerCase()}.');
+        throw AuthException(l10n.passwordNeeds(problems.join(', ')));
       }
     }
     _account = await service.register(email, password, name);
@@ -707,7 +708,7 @@ class AuthController extends ChangeNotifier {
           await service.applyVerificationLink(code);
           if (_account != null) await refreshVerification();
           notice =
-              _account == null ? 'Email confirmed. Log in to continue.' : null;
+              _account == null ? l10n.authEmailConfirmed : null;
       }
     } on AuthException catch (e) {
       // Reloading a used link is not an error once the address is confirmed.
@@ -739,7 +740,7 @@ class AuthController extends ChangeNotifier {
     final a = _account!;
     final problems = passwordProblems(next, email: a.email, name: a.displayName);
     if (problems.isNotEmpty) {
-      throw AuthException('Password needs: ${problems.join(', ').toLowerCase()}.');
+      throw AuthException(l10n.passwordNeeds(problems.join(', ')));
     }
     await service.changePassword(current, next);
   }
@@ -749,10 +750,10 @@ class AuthController extends ChangeNotifier {
     final a = _account!;
     final n = name.trim();
     if (n.isEmpty || n.length > 40) {
-      throw AuthException('Names are 1 to 40 characters.');
+      throw AuthException(l10n.authNameLength);
     }
     if (a.email == demoEmail) {
-      throw AuthException('The demo profile can’t be edited.');
+      throw AuthException(l10n.demoReadOnly);
     }
     await service.updateDisplayName(n);
     _account = Account(

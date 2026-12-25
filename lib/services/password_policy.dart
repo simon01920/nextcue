@@ -1,3 +1,4 @@
+import '../l10n/l10n.dart';
 /// Rules for a new password, in display order, each with whether it's met.
 ///
 /// "Part of your name or email" means any 4 consecutive characters of a
@@ -13,11 +14,11 @@ List<(String, bool)> passwordRules(String password,
       ? p.contains(w)
       : List.generate(w.length - 3, (i) => w.substring(i, i + 4)).any(p.contains));
   return [
-    ('At least 8 characters', password.length >= 8),
-    ('An uppercase letter', password.contains(RegExp('[A-Z]'))),
-    ('A lowercase letter', password.contains(RegExp('[a-z]'))),
-    ('A number', password.contains(RegExp('[0-9]'))),
-    ('No part of your name or email', !reusesName),
+    (l10n.ruleLength, password.length >= 8),
+    (l10n.ruleUpper, password.contains(RegExp('[A-Z]'))),
+    (l10n.ruleLower, password.contains(RegExp('[a-z]'))),
+    (l10n.ruleNumber, password.contains(RegExp('[0-9]'))),
+    (l10n.ruleNoName, !reusesName),
   ];
 }
 

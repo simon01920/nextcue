@@ -8,6 +8,9 @@ import 'repository.dart';
 class MockRepository implements ContentRepository {
   const MockRepository();
 
+  @override
+  void languageChanged() {}
+
   static const _delay = Duration(milliseconds: 220);
 
   @override

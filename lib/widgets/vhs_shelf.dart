@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../shelf/shelf_layout.dart';
 import '../shelf/shelf_view.dart';
 import '../shelf/tape_catalog.dart';
@@ -22,7 +23,7 @@ class VhsShelf extends StatelessWidget {
       return Padding(
         padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.md, vertical: AppSpacing.sm),
-        child: Text('Tap the heart on a show or movie to shelve its tape.',
+        child: Text(l10n.favouritesEmpty,
             style: AppTextStyles.subtitle),
       );
     }
@@ -31,7 +32,7 @@ class VhsShelf extends StatelessWidget {
     return ShelfColumn(
       sections: [
         ShelfSection(
-          label: 'FAVOURITES',
+          label: caps(l10n.favourites),
           tapes: [
             for (final id in ids)
               ShelfTape(id, TapeStates.poseOf(id, appState, counts[id] ?? 0)),

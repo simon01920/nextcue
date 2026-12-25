@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import '../l10n/l10n.dart';
 import '../theme/tokens.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
@@ -55,11 +56,11 @@ class _BottomNav extends StatelessWidget {
   final ValueChanged<int> onTap;
   const _BottomNav({required this.index, required this.onTap});
 
-  static const _items = [
-    (Icons.tv, 'Shows'),
-    (Icons.movie, 'Movies'),
-    (Icons.search, 'Explore'),
-    (Icons.person_outline, 'Profile'),
+  static List<(IconData, String)> get _items => [
+    (Icons.tv, l10n.shows),
+    (Icons.movie, l10n.movies),
+    (Icons.search, l10n.explore),
+    (Icons.person_outline, l10n.profile),
   ];
 
   @override

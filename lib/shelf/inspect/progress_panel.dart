@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../l10n/l10n.dart';
 import '../../models/models.dart';
 import '../../state/app_state.dart';
 import '../../theme/tokens.dart';
@@ -79,7 +80,7 @@ class _ProgressPanelState extends State<ProgressPanel> {
     final name = title?.name ?? source.semanticsLabel(widget.titleId);
     final meta = [
       if (title != null && title.yearLine.isNotEmpty) title.yearLine,
-      isMovie ? 'Movie' : 'Show',
+      isMovie ? l10n.movie : l10n.show,
     ].join(' · ');
 
     return GlassSurface(
@@ -120,13 +121,13 @@ class _ProgressPanelState extends State<ProgressPanel> {
                 color: AppColors.accent,
                 backgroundColor: AppColors.textMuted.withValues(alpha: 0.25),
                 semanticsLabel:
-                    'Watched ${state.watched} of ${state.total} episodes',
+                    l10n.episodesWatchedOf(state.watched, state.total),
               ),
             ),
           ],
           if (next != null) ...[
             const SizedBox(height: AppSpacing.md),
-            Text('UP NEXT', style: AppTextStyles.microCaps),
+            Text(caps(l10n.upNext), style: AppTextStyles.microCaps),
             const SizedBox(height: AppSpacing.xxs),
             Text.rich(
               TextSpan(children: [
@@ -164,13 +165,13 @@ class _ProgressPanelState extends State<ProgressPanel> {
                     horizontal: AppSpacing.lg, vertical: AppSpacing.md),
               ),
               icon: const Icon(Icons.check_circle_outline),
-              label: Text('Mark ${TapeStates.code(next)} watched',
+              label: Text(l10n.markEpisodeWatched(TapeStates.code(next)),
                   style: AppTextStyles.buttonPillCaps),
               onPressed: () {
                 HapticFeedback.mediumImpact();
                 final id = next.id;
                 appState.setWatched(id, true);
-                _offerUndo('${TapeStates.code(next)} marked watched',
+                _offerUndo(l10n.episodeMarkedWatched(TapeStates.code(next)),
                     () => appState.setWatched(id, false));
               },
             )
@@ -185,14 +186,14 @@ class _ProgressPanelState extends State<ProgressPanel> {
                     horizontal: AppSpacing.lg, vertical: AppSpacing.md),
               ),
               icon: const Icon(Icons.check_circle_outline),
-              label: Text('Mark watched', style: AppTextStyles.buttonPillCaps),
+              label: Text(l10n.markWatched, style: AppTextStyles.buttonPillCaps),
               onPressed: () {
                 HapticFeedback.mediumImpact();
                 final before = appState.statusOf(widget.titleId);
                 // A movie has no episodes: watched is the completed status,
                 // as on the Movies screen.
                 appState.setStatus(widget.titleId, TrackStatus.completed);
-                _offerUndo('Marked watched',
+                _offerUndo(l10n.markedWatched,
                     () => appState.setStatus(widget.titleId, before));
               },
             )
@@ -201,8 +202,8 @@ class _ProgressPanelState extends State<ProgressPanel> {
               state == null
                   ? ''
                   : state.kind == TapeStateKind.completed || isMovie
-                      ? 'Watched. Be kind, rewind.'
-                      : 'All caught up.',
+                      ? l10n.watchedRewind
+                      : l10n.allCaughtUp,
               style: AppTextStyles.subtitle
                   .copyWith(color: AppColors.textSecondary),
             ),
@@ -211,7 +212,7 @@ class _ProgressPanelState extends State<ProgressPanel> {
             TextButton(
               onPressed: widget.onOpenDetails,
               style: TextButton.styleFrom(foregroundColor: scheme.onSurface),
-              child: Text('OPEN DETAILS',
+              child: Text(caps(l10n.openDetails),
                   style: AppTextStyles.buttonPillCaps
                       .copyWith(color: AppColors.textPrimary)),
             ),
@@ -232,16 +233,16 @@ class _StateLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final st = state;
     if (st == null) {
-      return Text('Loading…', style: AppTextStyles.subtitle);
+      return Text(l10n.loading, style: AppTextStyles.subtitle);
     }
     final (label, color) = switch (st.kind) {
-      TapeStateKind.notStarted => ('NOT STARTED', AppColors.textSecondary),
-      TapeStateKind.watching => ('WATCHING', AppColors.accent),
-      TapeStateKind.newEpisode => ('NEW EPISODE', AppColors.accent),
-      TapeStateKind.completed => ('COMPLETED', AppColors.success),
+      TapeStateKind.notStarted => (caps(l10n.notStarted), AppColors.textSecondary),
+      TapeStateKind.watching => (caps(l10n.watching), AppColors.accent),
+      TapeStateKind.newEpisode => (caps(l10n.newEpisode), AppColors.accent),
+      TapeStateKind.completed => (caps(l10n.completed), AppColors.success),
     };
     final detail = !isMovie && st.total > 0
-        ? '${st.watched} of ${st.total} episodes'
+        ? l10n.episodesOf(st.watched, st.total)
         : null;
     return Wrap(
       spacing: AppSpacing.sm,
@@ -284,7 +285,7 @@ class _UndoRow extends StatelessWidget {
         ),
         TextButton(
           onPressed: onUndo,
-          child: Text('UNDO',
+          child: Text(caps(l10n.undo),
               style: AppTextStyles.buttonPillCaps
                   .copyWith(color: AppColors.accentAlt)),
         ),

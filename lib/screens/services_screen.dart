@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../data/countries.dart';
+import '../l10n/l10n.dart';
 import '../services/api_cache.dart';
 import '../services/justwatch_api.dart';
 import '../state/app_state.dart';
@@ -27,7 +29,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     return Scaffold(
-      appBar: AppBar(title: const Text('My services')),
+      appBar: AppBar(title: Text(l10n.myServices)),
       body: ContentColumn(
         child: FutureBuilder(
           future: _list,
@@ -40,7 +42,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
               return Center(
                 child: TextButton(
                   onPressed: () => setState(() => _list = _load()),
-                  child: const Text("Couldn't load services. Tap to retry."),
+                  child: Text(l10n.servicesFailed),
                 ),
               );
             }
@@ -53,8 +55,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
               padding: const EdgeInsets.all(AppSpacing.md),
               children: [
                 Text(
-                    'Pick the services you pay for or use. Where to watch '
-                    'shows them first. Services in ${JustWatchApi.country}.',
+                    l10n.servicesIntro(countries[JustWatchApi.country] ?? JustWatchApi.country),
                     style: AppTextStyles.subtitle),
                 const SizedBox(height: AppSpacing.md),
                 Wrap(
@@ -74,7 +75,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.md),
-                Text('Data from JustWatch', style: AppTextStyles.microCaps),
+                Text(l10n.dataFromJustWatch, style: AppTextStyles.microCaps),
               ],
             );
           },

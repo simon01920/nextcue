@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'data/repository.dart';
 import 'data/tvdb_repository.dart';
 import 'firebase_options.dart';
+import 'l10n/l10n.dart';
 import 'router.dart';
 import 'services/anilist_api.dart';
 import 'services/api_cache.dart';
@@ -83,6 +84,10 @@ Future<void> main() async {
   AppColors.applyAccent(
       AccentChoice.values.asNameMap()[prefs.getString(AppState.accentKey)] ??
           AccentChoice.purple);
+  appState.restoreLanguage(prefs);
+  applyLocale(pickLocale(appState.language != null
+      ? [appState.language!]
+      : PlatformDispatcher.instance.locales));
 
   // Shared response cache for both catalog APIs: repeat requests are served
   // locally instead of re-spending the free-tier quota (strategy PDF §1).
@@ -263,6 +268,19 @@ class _NextCueAppState extends State<NextCueApp> {
 
   AccentChoice _shownAccent = AppColors.accentChoice;
 
+  /// Rebuilds every widget below [context] after this frame, for what they
+  /// read statically (tint, language); navigation stays where it is.
+  void _rebuildAll(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      void rebuild(Element e) {
+        e.markNeedsBuild();
+        e.visitChildren(rebuild);
+      }
+
+      if (context.mounted) (context as Element).visitChildren(rebuild);
+    });
+  }
+
   @override
   void dispose() {
     _lifecycle.dispose();
@@ -284,21 +302,15 @@ class _NextCueAppState extends State<NextCueApp> {
       ],
       child: Builder(
         builder: (context) {
-          // Only the theme and tint rebuild the app root; watching all of
+          // Only the theme, tint and language rebuild the app root; watching all of
           // AppState here rebuilt every screen on every tick of an episode.
-          final (mode, accent) =
-              context.select((AppState s) => (s.themeMode, s.accent));
+          final (mode, accent, language) = context
+              .select((AppState s) => (s.themeMode, s.accent, s.language));
           if (accent != _shownAccent) {
             // Widgets read the accent statically (like the neutrals), so a
             // new tint repaints everything without resetting navigation.
             _shownAccent = accent;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              void rebuild(Element e) {
-                e.markNeedsBuild();
-                e.visitChildren(rebuild);
-              }
-              if (mounted) (context as Element).visitChildren(rebuild);
-            });
+            _rebuildAll(context);
           }
           return MaterialApp.router(
             title: 'NextCue',
@@ -307,6 +319,10 @@ class _NextCueAppState extends State<NextCueApp> {
             theme: AppTheme.light,
             darkTheme: AppTheme.dark,
             themeMode: mode,
+            locale: language,
+            supportedLocales: [for (final (l, _) in appLanguages) l],
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            localeListResolutionCallback: (wanted, _) => pickLocale(wanted),
             // The neutral palette is ambient (see AppColors.applyBrightness).
             // Set it here — this builder runs before the app subtree is
             // built, so descendants always paint with the right neutrals —
@@ -315,6 +331,11 @@ class _NextCueAppState extends State<NextCueApp> {
             builder: (context, child) {
               final brightness = Theme.of(context).brightness;
               AppColors.applyBrightness(brightness);
+              // Picked in the settings, or changed on the device.
+              if (applyLocale(Localizations.localeOf(context))) {
+                widget.repo.languageChanged();
+                _rebuildAll(context);
+              }
               return BackdropGroup(
                 child: KeyedSubtree(
                   key: ValueKey(brightness),

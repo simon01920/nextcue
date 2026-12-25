@@ -62,21 +62,12 @@ class _PictureReviewsScreenState extends State<PictureReviewsScreen> {
     'hate': 'Extremist symbol',
   };
 
-  /// The scores that mattered, in a line.
-  static String _scoreLine(AppealItem a) {
-    final n = (a.scores['nsfw'] as Map?)?.cast<String, dynamic>() ?? const {};
-    final clip = (a.scores['clip'] as Map?)?.cast<String, dynamic>() ?? const {};
-    final top = clip.entries.toList()
-      ..sort((x, y) => (y.value as num).compareTo(x.value as num));
-    String pct(Object? v) => '${(((v as num?) ?? 0) * 100).round()}%';
-    return [
-      if (n.isNotEmpty)
-        'Explicitness: neutral ${pct(n['neutral'])}, low ${pct(n['low'])}, '
-            'medium ${pct(n['medium'])}, high ${pct(n['high'])}',
-      if (top.isNotEmpty)
-        'Looks like: ${top.take(2).map((e) => '${e.key} ${pct(e.value)}').join('; ')}',
-    ].join('\n');
-  }
+  /// What the check saw and how it graded it, in a line.
+  static String _scoreLine(AppealItem a) => [
+        if (a.scores['description'] is String) a.scores['description'],
+        for (final k in _reasons.keys)
+          if (a.scores[k] is num) '${_reasons[k]}: ${a.scores[k]}',
+      ].join('\n');
 
   @override
   Widget build(BuildContext context) {

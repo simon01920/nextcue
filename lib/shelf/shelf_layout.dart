@@ -2,6 +2,7 @@ import 'dart:ui' show Offset, Rect, Size;
 
 import 'package:flutter/foundation.dart';
 
+import '../l10n/l10n.dart';
 import 'plates/plate_manifest.dart';
 
 /// How a tape stands on the shelf.
@@ -161,7 +162,7 @@ class ShelfLayout {
   /// Rail card for the bay at [offset] tapes into a section of [total].
   static String tagFor(String label, int offset, int count, int total) {
     if (offset == 0) return '$label · $total';
-    return '$label · ${offset + 1}–${offset + count} OF $total';
+    return '$label · ${caps(l10n.shelfRange(offset + 1, offset + count, total))}';
   }
 
   /// FNV-1a over UTF-16 code units, kept exact in 53-bit doubles (web).

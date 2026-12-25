@@ -3,6 +3,9 @@ import '../models/models.dart';
 /// Repository interface — the seam the Extend stage swaps for live TVDB/AniList.
 /// The UI depends only on this, never on a concrete source.
 abstract class ContentRepository {
+  /// Drops loaded titles: their texts are in the old language.
+  void languageChanged() {}
+
   Future<List<WatchlistEntry>> showWatchlist();
   Future<List<UpcomingItem>> showUpcoming();
   Future<List<MediaTitle>> movieWatchlist();

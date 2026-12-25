@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../data/repository.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
@@ -66,7 +68,7 @@ class _SearchField extends StatelessWidget {
             children: [
               Icon(Icons.search, color: AppColors.textDisabled, size: 22),
               const SizedBox(width: AppSpacing.sm),
-              Text('Search',
+              Text(l10n.search,
                   style: AppTextStyles.body
                       .copyWith(color: AppColors.textDisabled)),
             ],
@@ -80,7 +82,9 @@ class _SearchField extends StatelessWidget {
 class _ChipTabs extends StatelessWidget {
   final int index;
   const _ChipTabs({required this.index});
-  static const _labels = ['FEED', 'DISCOVER', 'ACTIVITY'];
+  static const _tabs = ['feed', 'discover', 'activity'];
+  static List<String> get _labels =>
+      [caps(l10n.feed), caps(l10n.discover), caps(l10n.activity)];
   @override
   Widget build(BuildContext context) {
     return SizedBox(
@@ -95,7 +99,7 @@ class _ChipTabs extends StatelessWidget {
           return Center(
             child: GestureDetector(
               onTap: () =>
-                  context.go('/explore/${_labels[i].toLowerCase()}'),
+                  context.go('/explore/${_tabs[i]}'),
               child: Container(
                 padding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
@@ -191,7 +195,7 @@ class _FeedCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.all(AppSpacing.md),
             child: Text(
-              title.synopsis ?? 'A trending title on NextCue this week.',
+              title.synopsis ?? l10n.trendingFallback,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: AppTextStyles.body,
@@ -230,12 +234,16 @@ class _TasteCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(tuned ? 'Your taste profile' : 'Personalise your picks',
+                    Text(tuned ? l10n.tasteProfile : l10n.tastePersonalise,
                         style: AppTextStyles.rowTitle),
                     Text(
                         tuned
-                            ? [...s.tasteGenres.take(4), if (s.tasteSeeds.isNotEmpty) '${s.tasteSeeds.length} favourites'].join(' · ')
-                            : 'Tell us what you like in 30 seconds',
+                            ? [
+                                ...s.tasteGenres.take(4).map(genreLabel),
+                                if (s.tasteSeeds.isNotEmpty)
+                                  l10n.favouritesCount(s.tasteSeeds.length),
+                              ].join(' · ')
+                            : l10n.tasteIn30s,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.subtitle),
@@ -260,24 +268,25 @@ class _DiscoverBody extends StatelessWidget {
       children: [
         _DecideCard(repo: repo),
         const _TasteCard(),
-        _Rail(title: 'Top shows for you', future: repo.topForYou()),
-        _OptionalRail(title: 'Movies for you', future: repo.moviesForYou()),
+        _Rail(title: l10n.topShowsForYou, kind: MediaKind.show, future: repo.topForYou()),
+        _OptionalRail(title: l10n.moviesForYou, kind: MediaKind.movie, future: repo.moviesForYou()),
         _OptionalRail(
-            title: 'Most anticipated shows',
+            title: l10n.mostAnticipated,
+            kind: MediaKind.show,
             future: repo.anticipated(MediaKind.show)),
         Padding(
           padding: const EdgeInsets.all(AppSpacing.md),
           child: BrandButton(
-            label: 'BROWSE ALL SHOWS',
+            label: caps(l10n.browseAllShows),
             leading: Icon(Icons.tv, color: AppColors.accentInk, size: 20),
             onTap: () => context.push('/browse?kind=show'),
           ),
         ),
-        _Rail(title: 'Trending movies', future: repo.trending(MediaKind.movie)),
+        _Rail(title: l10n.trendingMovies, kind: MediaKind.movie, future: repo.trending(MediaKind.movie)),
         Padding(
           padding: const EdgeInsets.all(AppSpacing.md),
           child: BrandButton(
-            label: 'BROWSE ALL MOVIES',
+            label: caps(l10n.browseAllMovies),
             leading:
                 Icon(Icons.movie, color: AppColors.accentInk, size: 20),
             onTap: () => context.push('/browse?kind=movie'),
@@ -336,13 +345,13 @@ class _DecideCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text("Can't pick? Decide for me",
+                      Text(l10n.decideForMe,
                           style: AppTextStyles.rowTitleList),
                       const SizedBox(height: 2),
                       Text(
                         enabled
-                            ? 'Spin for one of your $count shows'
-                            : 'Add at least 2 shows to your watch list',
+                            ? l10n.decideCount(count)
+                            : l10n.decideNeedsTwo,
                         style: AppTextStyles.subtitle,
                       ),
                     ],
@@ -362,21 +371,26 @@ class _DecideCard extends StatelessWidget {
 /// A rail that only appears once its titles load (Trakt-only lists).
 class _OptionalRail extends StatelessWidget {
   final String title;
+  final MediaKind kind; // what its "more" browses
   final Future<List<MediaTitle>> future;
-  const _OptionalRail({required this.title, required this.future});
+  const _OptionalRail(
+      {required this.title, required this.kind, required this.future});
   @override
   Widget build(BuildContext context) => FutureBuilder<List<MediaTitle>>(
         future: future,
         builder: (context, snap) => snap.data?.isNotEmpty ?? false
-            ? _Rail(title: title, future: Future.value(snap.data!))
+            ? _Rail(
+                title: title, kind: kind, future: Future.value(snap.data!))
             : const SizedBox.shrink(),
       );
 }
 
 class _Rail extends StatelessWidget {
   final String title;
+  final MediaKind kind; // what its "more" browses
   final Future<List<MediaTitle>> future;
-  const _Rail({required this.title, required this.future});
+  const _Rail(
+      {required this.title, required this.kind, required this.future});
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -384,7 +398,7 @@ class _Rail extends StatelessWidget {
       children: [
         SectionHeader(title,
             onMore: () => context.push(
-                '/browse?kind=${title.toLowerCase().contains('movie') ? 'movie' : 'show'}')),
+                '/browse?kind=${kind.name}')),
         SizedBox(
           height: AppLayout.railPosterH,
           child: FutureBuilder<List<MediaTitle>>(
@@ -496,7 +510,8 @@ class _ActivityCard extends StatelessWidget {
                     ),
                   ),
                 const SizedBox(width: AppSpacing.sm),
-                Text('Watched by +27,9 tis.', style: AppTextStyles.subtitle),
+                Text(l10n.watchedByCount(
+                    NumberFormat.compact().format(27900)), style: AppTextStyles.subtitle),
               ],
             ),
           ),

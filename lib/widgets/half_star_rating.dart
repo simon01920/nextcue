@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 
+import '../l10n/l10n.dart';
 import '../theme/tokens.dart';
 
 /// Five stars rated in half steps. [value] is 0 (unrated) to 10, the
@@ -10,25 +12,32 @@ class HalfStarRating extends StatelessWidget {
     super.key,
     required this.value,
     required this.onChanged,
-    this.labels = const ['BAD', 'OK', 'GOOD', 'GREAT', 'WOW'],
-    this.label = 'Rating',
+    this.label,
   });
 
   final int value;
   final ValueChanged<int> onChanged;
-  final List<String> labels;
-
   /// What is being rated, for screen readers ("Episode rating").
-  final String label;
+  final String? label;
+
+  static List<String> get labels => [
+        caps(l10n.rateBad),
+        caps(l10n.rateOk),
+        caps(l10n.rateGood),
+        caps(l10n.rateGreat),
+        caps(l10n.rateWow),
+      ];
 
   static String spoken(int v) =>
-      v == 0 ? 'not rated' : '${v ~/ 2}${v.isOdd ? '.5' : ''} of 5 stars';
+      v == 0
+      ? l10n.notRated
+      : l10n.starsOf(NumberFormat.decimalPattern().format(v / 2));
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       slider: true,
-      label: label,
+      label: label ?? l10n.rating,
       value: spoken(value),
       increasedValue: spoken((value + 1).clamp(1, 10)),
       decreasedValue: spoken((value - 1).clamp(1, 10)),

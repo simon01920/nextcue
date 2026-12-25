@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../l10n/l10n.dart';
 import 'auth_service.dart';
 import 'tvdb_api.dart';
 
@@ -70,6 +71,29 @@ class ProfileInfo {
 
 class ProfileException implements Exception {
   ProfileException(this.message, {this.appealToken});
+
+  /// The server's refusals, in the app's language.
+  factory ProfileException.from(int status, String path, Map<String, dynamic> body) {
+    final picture = path == '/profile/avatar';
+    return ProfileException(
+        switch (status) {
+          422 => switch (body['reason']) {
+              'sexual' => l10n.refusedSexual,
+              'gore' => l10n.refusedGore,
+              'hate' => l10n.refusedHate,
+              _ => l10n.refusedOther,
+            },
+          400 when picture => l10n.pictureUnreadable,
+          413 when picture => l10n.pictureTooLarge,
+          429 when picture => l10n.pictureTooMany,
+          503 when picture => l10n.pictureCheckDown,
+          410 => l10n.pictureGone,
+          401 => l10n.authSessionExpired,
+          403 => l10n.demoReadOnly,
+          _ => l10n.errorWithCode(status),
+        },
+        appealToken: body['appealToken'] as String?);
+  }
   final String message;
 
   /// Set when the picture check refused an upload: lets the user ask for a
@@ -135,7 +159,7 @@ class ProfileApi extends ChangeNotifier {
       {Object? json, Uint8List? bytes, String? contentType}) async {
     final token = await auth.service.idToken();
     if (token == null) {
-      throw ProfileException('Profile editing needs an online account.');
+      throw ProfileException(l10n.profileNeedsOnline);
     }
     final req = http.Request(method, Uri.parse('${TvdbApi.server}$path'))
       ..headers['Authorization'] = 'Bearer $token';
@@ -151,7 +175,7 @@ class ProfileApi extends ChangeNotifier {
       res = await http.Response.fromStream(
           await _client.send(req).timeout(const Duration(seconds: 60)));
     } catch (_) {
-      throw ProfileException('Could not reach NextCue. Check your connection.');
+      throw ProfileException(l10n.nextCueUnreachable);
     }
     Map<String, dynamic> body;
     try {
@@ -160,9 +184,7 @@ class ProfileApi extends ChangeNotifier {
       body = const {};
     }
     if (res.statusCode != 200) {
-      throw ProfileException(
-          body['error'] as String? ?? 'Something went wrong (${res.statusCode}).',
-          appealToken: body['appealToken'] as String?);
+      throw ProfileException.from(res.statusCode, path, body);
     }
     return body;
   }
@@ -183,14 +205,14 @@ class ProfileApi extends ChangeNotifier {
   /// refuses nudity, gore and the like with a message to show.
   Future<void> uploadAvatar(Uint8List bytes, String contentType) async {
     final uid = _uid!;
-    await _set(uid, await _call('POST', '/profile/avatar',
+    await _set(uid, await _call(caps(l10n.post), '/profile/avatar',
         bytes: bytes, contentType: contentType));
   }
 
   /// Asks for a person to review a refused picture ([ProfileException.appealToken]).
   Future<void> appealAvatar(String token) async {
     final uid = _uid!;
-    await _set(uid, await _call('POST', '/profile/avatar/appeal', json: {'token': token}));
+    await _set(uid, await _call(caps(l10n.post), '/profile/avatar/appeal', json: {'token': token}));
   }
 
   /// Admins: the pictures waiting for review.
@@ -199,7 +221,7 @@ class ProfileApi extends ChangeNotifier {
   /// Admins: approve (it becomes their profile picture) or reject; returns
   /// what's still waiting.
   Future<List<AppealItem>> decideAppeal(String id, {required bool approve}) async =>
-      _appeals(await _call('POST', '/admin/appeals/$id', json: {'approve': approve}));
+      _appeals(await _call(caps(l10n.post), '/admin/appeals/$id', json: {'approve': approve}));
 
   List<AppealItem> _appeals(Map<String, dynamic> j) => [
         for (final a in j['appeals'] as List? ?? const [])

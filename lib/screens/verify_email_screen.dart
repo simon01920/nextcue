@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../services/auth_service.dart';
 import '../theme/tokens.dart';
 import '../widgets/brand.dart';
@@ -120,7 +121,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   Future<void> _confirm() => _run((a) async {
         final digits = CodeInputFormatter.digits(_code.text);
         if (digits.length != CodeInputFormatter.length) {
-          throw AuthException('Enter all 6 digits of the code.');
+          throw AuthException(l10n.verifySixDigits);
         }
         await a.confirmVerificationCode(digits);
         HapticFeedback.mediumImpact();
@@ -131,11 +132,10 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
         final code = await a.resendVerification();
         _startCooldown();
         if (mounted) setState(() => _linkSent = !code);
-        final email = a.account?.email ?? 'your address';
+        final email = a.account?.email ?? l10n.verifyYourAddress;
         return code
-            ? 'Sent a new code to $email.'
-            : 'Sent a confirmation link to $email. Open it, then tap '
-                '"I opened the link".';
+            ? l10n.verifyCodeResent(email)
+            : l10n.verifyLinkResent(email, l10n.verifyOpenedLink);
       });
 
   @override
@@ -153,17 +153,14 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                 children: [
                   const Center(child: BingelyMark(size: 64)),
                   const SizedBox(height: AppSpacing.lg),
-                  Text('Confirm your email',
+                  Text(l10n.verifyTitle,
                       textAlign: TextAlign.center,
                       style: AppTextStyles.sectionHeader),
                   const SizedBox(height: AppSpacing.sm),
                   Text(
                     _linkSent
-                        ? 'We emailed a confirmation link to $email. Open it '
-                            'on this device, then come back. Check your spam '
-                            "folder if it isn't there."
-                        : 'We emailed a 6-digit code to $email. Enter it below. '
-                            "Check your spam folder if it isn't there.",
+                        ? l10n.verifyLinkIntro(email)
+                        : l10n.verifyCodeIntro(email),
                     textAlign: TextAlign.center,
                     style: AppTextStyles.subtitle,
                   ),
@@ -217,13 +214,12 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                                   strokeWidth: 3, color: AppColors.accent)))
                       : _linkSent
                           ? BrandButton(
-                              label: "I'VE OPENED THE LINK",
+                              label: caps(l10n.verifyOpenedLink),
                               onTap: () => _run((a) async =>
                                   await a.refreshVerification()
                                       ? null
-                                      : 'Not confirmed yet. Open the link in '
-                                          'the email first.'))
-                          : BrandButton(label: 'CONFIRM', onTap: _confirm),
+                                      : l10n.verifyNotYet))
+                          : BrandButton(label: caps(l10n.confirm), onTap: _confirm),
                   if (_message != null) ...[
                     const SizedBox(height: AppSpacing.md),
                     Semantics(
@@ -239,15 +235,15 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                     onPressed: _busy || _cooldown > 0 ? null : _resend,
                     child: Text(
                         _cooldown > 0
-                            ? 'Send again in ${_cooldown}s'
-                            : 'Send the email again',
+                            ? l10n.verifySendAgainIn(_cooldown)
+                            : l10n.verifySendAgain,
                         style: AppTextStyles.linkText),
                   ),
                   TextButton(
                     onPressed: _busy
                         ? null
                         : () => context.read<AuthController>().logout(),
-                    child: Text('Use a different account',
+                    child: Text(l10n.verifyOtherAccount,
                         style: AppTextStyles.linkText),
                   ),
                 ],

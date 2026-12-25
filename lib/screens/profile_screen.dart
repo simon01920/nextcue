@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../data/repository.dart';
 import '../models/models.dart';
 import '../services/auth_service.dart';
@@ -32,10 +33,10 @@ class ProfileScreen extends StatelessWidget {
         .where((i) => i.startsWith('movie'))
         .length;
     List<StatCard> cards(int episodes, int epMinutes, int movies, int movieMinutes) => [
-          StatCard(label: 'TV time', units: _timeUnits(epMinutes)),
-          StatCard(label: 'Episodes watched', value: '$episodes'),
-          StatCard(label: 'Movie time', units: _timeUnits(movieMinutes)),
-          StatCard(label: 'Movies watched', value: '$movies'),
+          StatCard(label: l10n.tvTime, units: _timeUnits(epMinutes)),
+          StatCard(label: l10n.episodesWatched, value: '$episodes'),
+          StatCard(label: l10n.movieTime, units: _timeUnits(movieMinutes)),
+          StatCard(label: l10n.moviesWatched, value: '$movies'),
         ];
     final localStats = cards(watchedEpisodes, watchedEpisodes * 24,
         moviesWatched, moviesWatched * 110);
@@ -50,7 +51,7 @@ class ProfileScreen extends StatelessWidget {
       key: const Key('profileScreen'),
       padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       children: [
-        _Header(name: account?.displayName ?? 'Guest'),
+        _Header(name: account?.displayName ?? l10n.guest),
         // With Trakt connected: real minutes watched and follow counts.
         FutureBuilder<UserProfile>(
           future: context.read<ContentRepository>().profile(),
@@ -74,11 +75,11 @@ class ProfileScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Favourites shelf',
+                    Text(l10n.favouritesShelf,
                         style: AppTextStyles.sectionHeader),
                     const SizedBox(height: 2),
                     Text(
-                        '${favourites.length}/${AppState.favoriteLimitFree} tapes',
+                        '${favourites.length}/${l10n.tapesCount(AppState.favoriteLimitFree)}',
                         style: AppTextStyles.subtitle),
                   ],
                 ),
@@ -88,7 +89,7 @@ class ProfileScreen extends StatelessWidget {
                 onPressed: () => context.push('/collection'),
                 icon: Icon(Icons.video_library_outlined,
                     size: 18, color: AppColors.textPrimary),
-                label: Text('Collection',
+                label: Text(l10n.collection,
                     style: AppTextStyles.tabLabelActive),
               ),
             ],
@@ -96,7 +97,7 @@ class ProfileScreen extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.sm),
         VhsShelf(ids: favourites),
-        SectionHeader('Stats', onMore: () => context.push('/stats')),
+        SectionHeader(l10n.stats, onMore: () => context.push('/stats')),
         FutureBuilder<UserProfile>(
           future: context.read<ContentRepository>().profile(),
           builder: (context, snap) {
@@ -109,12 +110,12 @@ class ProfileScreen extends StatelessWidget {
                         t['movieMinutes']!));
           },
         ),
-        SectionHeader('Shows', onMore: () => context.push('/profile/library/shows')),
-        _IdsRail(ids: trackedShows, emptyHint: 'Track shows to see them here'),
-        SectionHeader('Movies',
+        SectionHeader(l10n.shows, onMore: () => context.push('/profile/library/shows')),
+        _IdsRail(ids: trackedShows, emptyHint: l10n.trackShowsHint),
+        SectionHeader(l10n.movies,
             onMore: () => context.push('/profile/library/movies')),
         _IdsRail(
-            ids: trackedMovies, emptyHint: 'Track movies to see them here'),
+            ids: trackedMovies, emptyHint: l10n.trackMoviesHint),
         const SizedBox(height: AppSpacing.xl),
       ],
     );
@@ -208,7 +209,7 @@ class _Header extends StatelessWidget {
                             borderRadius:
                                 BorderRadius.circular(AppRadius.pill),
                           ),
-                          child: Text('EDIT',
+                          child: Text(caps(l10n.edit),
                               style: AppTextStyles.captionCaps
                                   .copyWith(color: AppColors.textPrimary)),
                         ),
@@ -233,32 +234,26 @@ class _Header extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             _MenuTile(
-                Icons.settings, 'Settings', () => context.push('/settings')),
-            _MenuTile(Icons.ios_share, 'Share', () {
+                Icons.settings, l10n.settings, () => context.push('/settings')),
+            _MenuTile(Icons.ios_share, l10n.share, () {
               Clipboard.setData(
-                  const ClipboardData(text: 'Track shows with me on NextCue!'));
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                  duration: Duration(seconds: 2),
-                  content: Text('Invite copied to clipboard')));
+                  ClipboardData(text: l10n.inviteText));
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  duration: const Duration(seconds: 2),
+                  content: Text(l10n.inviteCopied)));
             }),
-            _MenuTile(Icons.help_outline, 'Help center', () {
+            _MenuTile(Icons.help_outline, l10n.helpCenter, () {
               showDialog<void>(
                 context: context,
                 builder: (d) => AlertDialog(
-                  title: const Text('Help center'),
-                  content: const Text(
-                    '• Tap the check next to an episode to mark it watched.\n'
-                    '• Long-press any show or movie for quick actions.\n'
-                    '• Pull down on your watch list to see (and undo) your '
-                    'watch history.\n'
-                    '• Use the + button anywhere in Explore to add a title '
-                    'to Plan to watch.\n\n'
-                    'Metadata provided by TheTVDB.',
+                  title: Text(l10n.helpCenter),
+                  content: Text(
+                    '${l10n.helpText}\n\n${l10n.helpCredit}',
                   ),
                   actions: [
                     TextButton(
                         onPressed: () => Navigator.pop(d),
-                        child: const Text('GOT IT')),
+                        child: Text(caps(l10n.gotIt))),
                   ],
                 ),
               );
@@ -316,15 +311,15 @@ class _CountsBar extends StatelessWidget {
         );
     return Row(
       children: [
-        cell('$following', 'following',
+        cell('$following', l10n.following,
             () => context.push('/profile/following')),
         _sep(),
-        cell('$followers', 'followers',
+        cell('$followers', l10n.followers,
             () => context.push('/profile/following')),
         _sep(),
         // Plain stat — there is no per-user comment feed yet, so it must
         // not look like a button that does nothing.
-        cell('$comments', 'comments', null),
+        cell('$comments', l10n.comments, null),
       ],
     );
   }
@@ -338,9 +333,9 @@ List<StatUnit> _timeUnits(int minutes) {
   final days = (minutes ~/ (60 * 24)) % 30;
   final hours = (minutes ~/ 60) % 24;
   return [
-    StatUnit('$months', 'MONTHS'),
-    StatUnit('$days', 'DAYS'),
-    StatUnit('$hours', 'HOURS'),
+    StatUnit('$months', caps(l10n.months)),
+    StatUnit('$days', caps(l10n.daysAmount)),
+    StatUnit('$hours', caps(l10n.hours)),
   ];
 }
 

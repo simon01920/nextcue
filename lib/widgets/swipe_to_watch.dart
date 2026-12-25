@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/l10n.dart';
 import '../theme/tokens.dart';
 
 /// Swipe-to-toggle-watched (Task 2).
@@ -129,7 +130,7 @@ class _SwipeToWatchState extends State<SwipeToWatch>
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('UNWATCH',
+                          Text(caps(l10n.unwatch),
                               style: AppTextStyles.microCaps
                                   .copyWith(color: AppColors.accentAlt)),
                           Text(widget.previousLabel!,

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../data/repository.dart';
 import '../models/models.dart';
 import 'comments_screen.dart' show showCommentComposer;
@@ -55,7 +56,7 @@ class EpisodeDetailScreen extends StatelessWidget {
     }
     return title.seasons.isNotEmpty
         ? title.seasons.first.episodes.first
-        : const EpisodeRef(id: 'x', season: 1, number: 1, title: 'Episode');
+        : EpisodeRef(id: 'x', season: 1, number: 1, title: l10n.episodeN(1));
   }
 }
 
@@ -99,18 +100,16 @@ class _EpisodeBodyState extends State<_EpisodeBody> {
         backgroundColor: AppColors.surfaceElevated,
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.lg)),
-        title: Text('Spoilers ahead',
+        title: Text(l10n.spoilersAhead,
             style: AppTextStyles.sectionHeader.copyWith(fontSize: 20)),
         content: Text(
-          "You haven't marked this episode as watched yet, and the "
-          'discussion talks about everything that happens in it.\n\n'
-          'Mark it watched first — or peek at your own risk.',
+          l10n.spoilersBody,
           style: AppTextStyles.body,
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text('NOT YET',
+            child: Text(caps(l10n.notYet),
                 style: AppTextStyles.captionCaps
                     .copyWith(color: AppColors.textSecondary)),
           ),
@@ -119,7 +118,7 @@ class _EpisodeBodyState extends State<_EpisodeBody> {
               Navigator.of(dialogContext).pop();
               _openDiscussion();
             },
-            child: Text('PEEK ANYWAY',
+            child: Text(caps(l10n.peekAnyway),
                 style: AppTextStyles.captionCaps
                     .copyWith(color: AppColors.textSecondary)),
           ),
@@ -132,7 +131,7 @@ class _EpisodeBodyState extends State<_EpisodeBody> {
               Navigator.of(dialogContext).pop();
               _openDiscussion();
             },
-            child: Text('MARK AS WATCHED',
+            child: Text(caps(l10n.markAsWatched),
                 style: AppTextStyles.buttonPillCaps),
           ),
         ],
@@ -293,7 +292,7 @@ class _EpisodeCard extends StatelessWidget {
                 Icon(Icons.visibility,
                     size: 16, color: AppColors.textMuted),
                 const SizedBox(width: AppSpacing.xs),
-                Text(watched ? 'Watched' : 'Not watched',
+                Text(watched ? l10n.watched : l10n.notWatched,
                     style: AppTextStyles.subtitle),
                 const Spacer(),
                 WatchCheck(
@@ -327,8 +326,7 @@ class _LockedInteractionsHint extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           Flexible(
             child: Text(
-              'Mark the episode as watched to rate it, react and pick '
-              'your favorite.',
+              l10n.markToRate,
               style: AppTextStyles.subtitle,
             ),
           ),
@@ -356,7 +354,7 @@ class _WatchedOnBlock extends StatelessWidget {
     return _Block(
       child: Column(
         children: [
-          Text('WATCHED ON', style: AppTextStyles.captionCaps),
+          Text(caps(l10n.watchedOn), style: AppTextStyles.captionCaps),
           const SizedBox(height: AppSpacing.md),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -389,7 +387,7 @@ class _WatchedOnBlock extends StatelessWidget {
                                   : AppColors.textPrimary),
                         ),
                         const SizedBox(height: AppSpacing.xs),
-                        Text(d.$2, style: AppTextStyles.microCaps),
+                        Text(answerLabel(d.$2), style: AppTextStyles.microCaps),
                       ],
                     ),
                   ),
@@ -405,7 +403,6 @@ class _WatchedOnBlock extends StatelessWidget {
 class _RateBlock extends StatelessWidget {
   final String episodeId;
   const _RateBlock({required this.episodeId});
-  static const _labels = ['BAD', 'OK', 'GOOD', 'GREAT', 'WOW'];
   @override
   Widget build(BuildContext context) {
     final appState = context.watch<AppState>();
@@ -413,12 +410,10 @@ class _RateBlock extends StatelessWidget {
     return _Block(
       child: Column(
         children: [
-          Text('RATE THIS EPISODE', style: AppTextStyles.captionCaps),
+          Text(caps(l10n.rateEpisode), style: AppTextStyles.captionCaps),
           const SizedBox(height: AppSpacing.sm),
           HalfStarRating(
-            value: rating,
-            labels: _labels,
-            label: 'Episode rating',
+            value: rating,label: l10n.episodeRating,
             onChanged: (v) => context.read<AppState>().rate(episodeId, v),
           ),
         ],
@@ -442,7 +437,7 @@ class _FeelBlock extends StatelessWidget {
     return _Block(
       child: Column(
         children: [
-          Text('HOW DID YOU FEEL?', style: AppTextStyles.captionCaps),
+          Text(caps(l10n.howFeel), style: AppTextStyles.captionCaps),
           const SizedBox(height: AppSpacing.md),
           GridView.count(
             crossAxisCount: 4,
@@ -476,7 +471,10 @@ class _FeelBlock extends StatelessWidget {
                             style: const TextStyle(fontSize: 28)),
                       ),
                       const SizedBox(height: AppSpacing.xs),
-                      Text(e.$2, style: AppTextStyles.microCaps),
+                      Text(answerLabel(e.$2),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.microCaps),
                     ],
                   ),
                 ),
@@ -499,7 +497,7 @@ class _FavoriteChars extends StatelessWidget {
     return _Block(
       child: Column(
         children: [
-          Text('WHO WAS YOUR FAVORITE?', style: AppTextStyles.captionCaps),
+          Text(caps(l10n.favoriteQ), style: AppTextStyles.captionCaps),
           const SizedBox(height: AppSpacing.md),
           SizedBox(
             height: 120,
@@ -567,7 +565,7 @@ class _EpisodeInfo extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Episode info',
+          Text(l10n.episodeInfo,
               style: AppTextStyles.sectionHeader.copyWith(fontSize: 18)),
           const SizedBox(height: AppSpacing.sm),
           Row(
@@ -579,7 +577,7 @@ class _EpisodeInfo extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          Text(ep.synopsis ?? 'Episode synopsis.', style: AppTextStyles.body),
+          Text(ep.synopsis ?? l10n.noSynopsis, style: AppTextStyles.body),
         ],
       ),
     );
@@ -636,7 +634,7 @@ class _PullHint extends StatelessWidget {
             Icon(Icons.keyboard_arrow_up,
                 color: AppColors.textMuted, size: 22),
             const SizedBox(height: AppSpacing.xs),
-            Text('Pull up for the discussion',
+            Text(l10n.pullForDiscussion,
                 style: AppTextStyles.captionCaps),
           ],
         ),
@@ -656,10 +654,10 @@ class _LockedDiscussion extends StatelessWidget {
           Icon(Icons.lock_outline,
               color: AppColors.textMuted, size: 28),
           const SizedBox(height: AppSpacing.sm),
-          Text('Discussion locked', style: AppTextStyles.rowTitleList),
+          Text(l10n.discussionLocked, style: AppTextStyles.rowTitleList),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'Finish the episode first — spoilers live here.',
+            l10n.discussionLockedHint,
             textAlign: TextAlign.center,
             style: AppTextStyles.subtitle,
           ),
@@ -672,7 +670,7 @@ class _LockedDiscussion extends StatelessWidget {
               padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.xl, vertical: AppSpacing.md),
             ),
-            child: Text('UNLOCK DISCUSSION',
+            child: Text(caps(l10n.unlockDiscussion),
                 style: AppTextStyles.buttonPillCaps
                     .copyWith(color: AppColors.textPrimary)),
           ),
@@ -714,14 +712,14 @@ class _DiscussionThreadState extends State<_DiscussionThread> {
           Row(
             children: [
               Expanded(
-                child: Text('Discussion',
+                child: Text(l10n.discussion,
                     style: AppTextStyles.sectionHeader.copyWith(fontSize: 18)),
               ),
               if (context.watch<TraktAuth>().isConfigured)
                 TextButton.icon(
                   onPressed: _write,
                   icon: const Icon(Icons.edit, size: 16),
-                  label: const Text('Write'),
+                  label: Text(l10n.write),
                 ),
             ],
           ),
@@ -731,7 +729,7 @@ class _DiscussionThreadState extends State<_DiscussionThread> {
             future: _future,
             builder: (context, snap) {
               if (snap.hasError) {
-                return Text("Comments couldn't load. Try again later.",
+                return Text(l10n.commentsFailed,
                     style: AppTextStyles.subtitle);
               }
               if (!snap.hasData) {
@@ -749,7 +747,7 @@ class _DiscussionThreadState extends State<_DiscussionThread> {
               }
               final comments = snap.data!;
               if (comments.isEmpty && _posted.isEmpty) {
-                return Text('No comments on this episode yet.',
+                return Text(l10n.noEpisodeComments,
                     style: AppTextStyles.subtitle);
               }
               return Column(

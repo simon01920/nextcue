@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:http/http.dart' as http;
 
+import '../l10n/l10n.dart';
 import 'trakt_api.dart';
 import 'tvdb_api.dart' show TvdbApi;
 
@@ -96,7 +97,7 @@ class TraktAuth extends ChangeNotifier {
       [Map<String, dynamic>? body]) async {
     final id = await idToken();
     if (id == null) {
-      throw TraktException(0, 'Trakt needs a NextCue online account.');
+      throw TraktException(0, l10n.authNeedsOnline);
     }
     final http.Response res;
     try {
@@ -111,7 +112,7 @@ class TraktAuth extends ChangeNotifier {
           .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 20));
     } catch (_) {
-      throw TraktException(0, 'No connection. Try again in a moment.');
+      throw TraktException(0, l10n.authNoConnection);
     }
     Map<String, dynamic> json = const {};
     try {
@@ -125,7 +126,7 @@ class TraktAuth extends ChangeNotifier {
       throw TraktAppLimitException();
     }
     throw TraktException(
-        status, body['error'] as String? ?? 'Trakt could not be reached.');
+        status, serverMessage(body['error'] as String? ?? l10n.traktUnreachable));
   }
 
   /// Preview builds only (`--dart-define=TRAKT_SIMULATE_APP_LIMIT=true`):
@@ -219,16 +220,16 @@ class TraktAuth extends ChangeNotifier {
     if (error != null) {
       final why = '$error ${back.queryParameters['error_description'] ?? ''}';
       if (why.toLowerCase().contains('limit')) throw TraktAppLimitException();
-      throw TraktException(0, 'Trakt sign-in was cancelled.');
+      throw TraktException(0, l10n.traktCancelled);
     }
     if (back.queryParameters['state'] != state) {
-      throw TraktException(0, 'The Trakt sign-in did not match. Try again.');
+      throw TraktException(0, l10n.traktMismatch);
     }
     final code = back.queryParameters['code'];
     if (code == null || code.isEmpty) {
-      throw TraktException(0, 'Trakt sign-in was cancelled.');
+      throw TraktException(0, l10n.traktCancelled);
     }
-    final (status, body) = await _call('POST', '/trakt/connect',
+    final (status, body) = await _call(caps(l10n.post), '/trakt/connect',
         {'code': code, 'codeVerifier': verifier, 'redirectUri': redirect});
     if (status != 200) _fail(status, body);
     _take(body);
@@ -236,7 +237,7 @@ class TraktAuth extends ChangeNotifier {
 
   /// Desktop: starts the device-code sign-in.
   Future<TraktDeviceCode> startDevice() async {
-    final (status, b) = await _call('POST', '/trakt/device/start');
+    final (status, b) = await _call(caps(l10n.post), '/trakt/device/start');
     if (status != 200) _fail(status, b);
     return TraktDeviceCode(
       b['deviceCode'] as String,
@@ -251,7 +252,7 @@ class TraktAuth extends ChangeNotifier {
   /// 'denied', 'expired', 'used', 'invalid', 'error').
   Future<String> pollDevice(TraktDeviceCode code) async {
     final (status, b) = await _call(
-        'POST', '/trakt/device/poll', {'deviceCode': code.deviceCode});
+        caps(l10n.post), '/trakt/device/poll', {'deviceCode': code.deviceCode});
     if (status != 200) _fail(status, b);
     if (b['accessToken'] != null) {
       _take(b);
@@ -266,7 +267,7 @@ class TraktAuth extends ChangeNotifier {
     // On-device accounts and a server with Trakt switched off (503) hold
     // no tokens, so there is nothing to revoke.
     if (await idToken() == null) return _clear();
-    final (status, b) = await _call('POST', '/trakt/disconnect');
+    final (status, b) = await _call(caps(l10n.post), '/trakt/disconnect');
     if (status != 200 && status != 503) _fail(status, b);
     _clear();
   }

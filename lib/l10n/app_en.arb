@@ -1,0 +1,1336 @@
+{
+  "@@locale": "en",
+  "cancel": "Cancel",
+  "close": "Close",
+  "save": "Save",
+  "remove": "Remove",
+  "undo": "Undo",
+  "skip": "Skip",
+  "back": "Back",
+  "add": "Add",
+  "share": "Share",
+  "reload": "Reload",
+  "loading": "Loading…",
+  "notSet": "Not set",
+  "loadingFailed": "Loading failed.",
+  "errorTryAgain": "Something went wrong. Try again.",
+  "errorWithCode": "That didn’t work ({code}). Try again.",
+  "@errorWithCode": {
+    "placeholders": {
+      "code": {
+        "type": "Object"
+      }
+    }
+  },
+  "unknown": "Unknown",
+  "show": "Show",
+  "shows": "Shows",
+  "movie": "Movie",
+  "movies": "Movies",
+  "series": "Series",
+  "explore": "Explore",
+  "profile": "Profile",
+  "settings": "Settings",
+  "email": "Email",
+  "password": "Password",
+  "username": "Username",
+  "country": "Country",
+  "comments": "Comments",
+  "privacy": "Privacy",
+  "today": "Today",
+  "yesterday": "Yesterday",
+  "earlier": "Earlier",
+  "justNow": "just now",
+  "minutesAgo": "{n}m ago",
+  "@minutesAgo": {
+    "placeholders": {
+      "n": {
+        "type": "Object"
+      }
+    }
+  },
+  "hoursAgo": "{n}h ago",
+  "@hoursAgo": {
+    "placeholders": {
+      "n": {
+        "type": "Object"
+      }
+    }
+  },
+  "daysAgo": "{n}d ago",
+  "@daysAgo": {
+    "placeholders": {
+      "n": {
+        "type": "Object"
+      }
+    }
+  },
+  "monthsAgo": "{n}mo ago",
+  "@monthsAgo": {
+    "placeholders": {
+      "n": {
+        "type": "Object"
+      }
+    }
+  },
+  "nowShort": "now",
+  "minutesShort": "{n}m",
+  "@minutesShort": {
+    "placeholders": {
+      "n": {
+        "type": "Object"
+      }
+    }
+  },
+  "hoursShort": "{n}h",
+  "@hoursShort": {
+    "placeholders": {
+      "n": {
+        "type": "Object"
+      }
+    }
+  },
+  "daysShort": "{n}d",
+  "@daysShort": {
+    "placeholders": {
+      "n": {
+        "type": "Object"
+      }
+    }
+  },
+  "showsCount": "{n, plural, one{{n} show} other{{n} shows}}",
+  "@showsCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "moviesCount": "{n, plural, one{{n} movie} other{{n} movies}}",
+  "@moviesCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "episodeN": "Episode {n}",
+  "@episodeN": {
+    "placeholders": {
+      "n": {
+        "type": "Object"
+      }
+    }
+  },
+  "seasonN": "Season {n}",
+  "@seasonN": {
+    "placeholders": {
+      "n": {
+        "type": "Object"
+      }
+    }
+  },
+  "seasonsCount": "{n, plural, one{{n} season} other{{n} seasons}}",
+  "@seasonsCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "watching": "Watching",
+  "planToWatch": "Plan to watch",
+  "completed": "Completed",
+  "stopped": "Stopped",
+  "notStarted": "Not started",
+  "watchLater": "Watch later",
+  "notAdded": "Not added",
+  "newEpisode": "New episode",
+  "statusEnded": "Ended",
+  "statusContinuing": "Continuing",
+  "statusUpcoming": "Upcoming",
+  "statusReleased": "Released",
+  "statusAnnounced": "Announced",
+  "statusInProduction": "In production",
+  "statusCancelled": "Cancelled",
+  "genreAction": "Action",
+  "genreAdventure": "Adventure",
+  "genreAnimation": "Animation",
+  "genreAnime": "Anime",
+  "genreChildren": "Children",
+  "genreComedy": "Comedy",
+  "genreCrime": "Crime",
+  "genreDocumentary": "Documentary",
+  "genreDrama": "Drama",
+  "genreFamily": "Family",
+  "genreFantasy": "Fantasy",
+  "genreFood": "Food",
+  "genreGameShow": "Game show",
+  "genreHistory": "History",
+  "genreHorror": "Horror",
+  "genreMartialArts": "Martial arts",
+  "genreMiniSeries": "Mini-series",
+  "genreMusic": "Music",
+  "genreMusical": "Musical",
+  "genreMystery": "Mystery",
+  "genreNews": "News",
+  "genrePsychological": "Psychological",
+  "genreReality": "Reality",
+  "genreRomance": "Romance",
+  "genreSciFi": "Sci-Fi",
+  "genreSliceOfLife": "Slice of life",
+  "genreSoap": "Soap",
+  "genreSport": "Sport",
+  "genreSupernatural": "Supernatural",
+  "genreSuspense": "Suspense",
+  "genreTalkShow": "Talk show",
+  "genreThriller": "Thriller",
+  "genreTravel": "Travel",
+  "genreWar": "War",
+  "genreWestern": "Western",
+  "introTitle1a": "Track Smarter.",
+  "introTitle1b": "Cue What’s Next.",
+  "introBody1": "NextCue is your home base for TV shows and movies. Always know exactly which episode is up next.",
+  "introTitle2a": "Swipe. Watched.",
+  "introTitle2b": "Done.",
+  "introBody2": "One swipe marks an episode watched, one swipe back undoes it. Keeping up has never been this fast.",
+  "introTitle3a": "Can’t Pick?",
+  "introTitle3b": "Spin for It.",
+  "introBody3": "Let the Decide wheel — or a coin flip — choose tonight’s watch from your list, so you spend the evening watching, not browsing.",
+  "introTitle4a": "Your Shelf.",
+  "introTitle4b": "Your Stats.",
+  "introBody4": "Finished titles line up on a collector’s DVD shelf, and every episode you watch builds your personal stats and charts.",
+  "introContinue": "Continue",
+  "introJoin": "Join",
+  "introLegal": "By continuing, you agree to our {terms} and {privacy}.",
+  "@introLegal": {
+    "placeholders": {
+      "terms": {
+        "type": "Object"
+      },
+      "privacy": {
+        "type": "Object"
+      }
+    }
+  },
+  "introTerms": "Terms",
+  "introPrivacy": "Privacy Policy",
+  "tagline": "Track every show. Miss nothing.",
+  "displayName": "Display name",
+  "logIn": "Log in",
+  "register": "Register",
+  "createAccount": "Create account",
+  "continueWithApple": "Continue with Apple",
+  "continueWithGoogle": "Continue with Google",
+  "forgotPassword": "Forgot password?",
+  "enterEmailFirst": "Enter your email above, then tap again.",
+  "resetLinkSent": "If an account exists for {email}, a reset link is on its way.",
+  "@resetLinkSent": {
+    "placeholders": {
+      "email": {
+        "type": "Object"
+      }
+    }
+  },
+  "haveAccount": "Already have an account?",
+  "noAccount": "Don’t have an account?",
+  "tryDemo": "Try the demo",
+  "tryDemoHint": "Preloaded account with shows to explore",
+  "hidePassword": "Hide password",
+  "showPassword": "Show password",
+  "ruleLength": "At least 8 characters",
+  "ruleUpper": "An uppercase letter",
+  "ruleLower": "A lowercase letter",
+  "ruleNumber": "A number",
+  "ruleNoName": "No part of your name or email",
+  "passwordNeeds": "Password needs: {rules}.",
+  "@passwordNeeds": {
+    "placeholders": {
+      "rules": {
+        "type": "Object"
+      }
+    }
+  },
+  "authNeedsOnline": "This needs an online account.",
+  "authCancelled": "Sign-in cancelled.",
+  "authInvalidEmail": "Enter a valid email address.",
+  "authShortPassword": "Password must be at least 6 characters.",
+  "authEmailTaken": "An account with this email already exists.",
+  "authNoAccount": "No account found for this email — register first.",
+  "authWrongPassword": "Incorrect password.",
+  "authNotSignedIn": "Not signed in.",
+  "authGoogleFailed": "Google sign-in failed. Try again.",
+  "authNotAllowedHere": "Sign-in is not allowed from this address.",
+  "authWeakPassword": "That password is too weak.",
+  "authLinkUsed": "That link has expired or was already used. Ask for a new email.",
+  "authLoginAgain": "For security, log out and log in again, then retry.",
+  "authEmailSentRecently": "An email was sent recently. Check your inbox, or wait a minute.",
+  "authWrongLogin": "Incorrect email or password.",
+  "authDisabled": "This account has been disabled.",
+  "authTooManyTries": "Too many attempts. Wait a moment and try again.",
+  "authNoConnection": "No connection. Check your network and try again.",
+  "authMethodOff": "This sign-in method is not enabled for this app yet.",
+  "authUsePassword": "This email already has an account. Log in with your password.",
+  "authAllowPopups": "Allow pop-ups for this site, then try again.",
+  "authEmailConfirmed": "Email confirmed. Log in to continue.",
+  "authNameLength": "Names are 1 to 40 characters.",
+  "authSessionExpired": "Your session has expired. Sign in again.",
+  "emailNotSent": "Could not send the email. Try again.",
+  "codeNotSent": "Could not send the code.",
+  "codeNotChecked": "Could not check the code. Try again.",
+  "codeWait": "Wait {seconds} seconds before asking for another code.",
+  "@codeWait": {
+    "placeholders": {
+      "seconds": {
+        "type": "Object"
+      }
+    }
+  },
+  "codeTooManyToday": "Too many codes requested today. Try again tomorrow.",
+  "codeAskFirst": "Ask for a new code first.",
+  "codeExpiredAsk": "That code has expired. Ask for a new one.",
+  "codeTooManyTries": "Too many wrong tries. Ask for a new code.",
+  "codeWrong": "{n, plural, one{That code isn’t right. {n} try left.} other{That code isn’t right. {n} tries left.}}",
+  "@codeWrong": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "verifyTitle": "Confirm your email",
+  "verifySixDigits": "Enter all 6 digits of the code.",
+  "verifyYourAddress": "your address",
+  "verifyCodeResent": "Sent a new code to {email}.",
+  "@verifyCodeResent": {
+    "placeholders": {
+      "email": {
+        "type": "Object"
+      }
+    }
+  },
+  "verifyLinkResent": "Sent a confirmation link to {email}. Open it, then tap “{button}”.",
+  "@verifyLinkResent": {
+    "placeholders": {
+      "email": {
+        "type": "Object"
+      },
+      "button": {
+        "type": "Object"
+      }
+    }
+  },
+  "verifyLinkIntro": "We emailed a confirmation link to {email}. Open it on this device, then come back. Check your spam folder if it isn’t there.",
+  "@verifyLinkIntro": {
+    "placeholders": {
+      "email": {
+        "type": "Object"
+      }
+    }
+  },
+  "verifyCodeIntro": "We emailed a 6-digit code to {email}. Enter it below. Check your spam folder if it isn’t there.",
+  "@verifyCodeIntro": {
+    "placeholders": {
+      "email": {
+        "type": "Object"
+      }
+    }
+  },
+  "verifyOpenedLink": "I’ve opened the link",
+  "verifyNotYet": "Not confirmed yet. Open the link in the email first.",
+  "confirm": "Confirm",
+  "verifySendAgainIn": "Send again in {seconds}s",
+  "@verifySendAgainIn": {
+    "placeholders": {
+      "seconds": {
+        "type": "Object"
+      }
+    }
+  },
+  "verifySendAgain": "Send the email again",
+  "verifyOtherAccount": "Use a different account",
+  "watchList": "Watch list",
+  "upcoming": "Upcoming",
+  "watchlistEmpty": "Your watchlist is empty!",
+  "watchlistEmptyHint": "Add shows you want to watch.",
+  "browseAllShows": "Browse all shows",
+  "browseAllMovies": "Browse all movies",
+  "continueWatching": "Continue watching",
+  "staleShows": "Haven’t watched for a while",
+  "allFiltered": "Everything is filtered out",
+  "allFilteredHint": "Change the network filter in Settings > Upcoming.",
+  "filterNetworks": "Filter networks",
+  "nothingUpcoming": "Nothing upcoming yet!",
+  "nothingUpcomingHint": "Episodes of shows you track will show up here.",
+  "thisWeek": "This week",
+  "later": "Later",
+  "scrollUpForHistory": "Scroll up for recently watched",
+  "nothingAiring": "Nothing airing this day.",
+  "caughtUpCount": "Caught up ({n})",
+  "@caughtUpCount": {
+    "placeholders": {
+      "n": {
+        "type": "Object"
+      }
+    }
+  },
+  "allCaughtUp": "All caught up",
+  "unwatchedSnack": "{title} {episode} unwatched",
+  "@unwatchedSnack": {
+    "placeholders": {
+      "title": {
+        "type": "Object"
+      },
+      "episode": {
+        "type": "Object"
+      }
+    }
+  },
+  "watchedSnack": "{title} {episode} marked watched",
+  "@watchedSnack": {
+    "placeholders": {
+      "title": {
+        "type": "Object"
+      },
+      "episode": {
+        "type": "Object"
+      }
+    }
+  },
+  "latest": "Latest",
+  "days": "Days",
+  "unwatch": "Unwatch",
+  "upcomingMoviesEmpty": "Your upcoming list is empty!",
+  "upcomingMoviesHint": "Add movies you want to watch.",
+  "watchNext": "Watch next",
+  "watchHistory": "Watch history",
+  "historyEmpty": "Nothing watched yet.\nEpisodes you tick off show up here so you can undo mistakes.",
+  "historyLast": "Your last {n} episodes",
+  "@historyLast": {
+    "placeholders": {
+      "n": {
+        "type": "Object"
+      }
+    }
+  },
+  "historyAll": "That’s everything you’ve watched",
+  "historySeeAll": "See full history ({n})",
+  "@historySeeAll": {
+    "placeholders": {
+      "n": {
+        "type": "Object"
+      }
+    }
+  },
+  "watchedAgo": "Watched {ago}",
+  "@watchedAgo": {
+    "placeholders": {
+      "ago": {
+        "type": "Object"
+      }
+    }
+  },
+  "markNotWatched": "Mark as not watched",
+  "markedNotWatched": "Marked as not watched",
+  "markEpisodeWatched": "Mark {episode} watched",
+  "@markEpisodeWatched": {
+    "placeholders": {
+      "episode": {
+        "type": "Object"
+      }
+    }
+  },
+  "unwatchLast": "Unwatch last episode",
+  "markAllWatched": "{n, plural, one{Mark {n} episode watched} other{Mark all {n} episodes watched}}",
+  "@markAllWatched": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "clearHistoryOfTitle": "Clear watched history for this title",
+  "addFavourite": "Add to favourites",
+  "removeFavourite": "Remove from favourites",
+  "shelfFull": "Favourites shelf is full ({n}). Take one off first.",
+  "@shelfFull": {
+    "placeholders": {
+      "n": {
+        "type": "Object"
+      }
+    }
+  },
+  "openDetails": "Open details",
+  "removeFromLists": "Remove from my lists",
+  "episodesOf": "{watched} of {total} episodes",
+  "@episodesOf": {
+    "placeholders": {
+      "watched": {
+        "type": "Object"
+      },
+      "total": {
+        "type": "Object"
+      }
+    }
+  },
+  "episodesWatchedOf": "{watched} of {total} episodes watched",
+  "@episodesWatchedOf": {
+    "placeholders": {
+      "watched": {
+        "type": "Object"
+      },
+      "total": {
+        "type": "Object"
+      }
+    }
+  },
+  "status": "Status",
+  "removedFromLists": "Removed {title} from your lists",
+  "@removedFromLists": {
+    "placeholders": {
+      "title": {
+        "type": "Object"
+      }
+    }
+  },
+  "addedToPlan": "Added {title} to Plan to watch",
+  "@addedToPlan": {
+    "placeholders": {
+      "title": {
+        "type": "Object"
+      }
+    }
+  },
+  "removeShowQ": "Remove this show?",
+  "removeMovieQ": "Remove this movie?",
+  "removeManyQ": "Remove {titles}?",
+  "@removeManyQ": {
+    "placeholders": {
+      "titles": {
+        "type": "Object"
+      }
+    }
+  },
+  "removeSure": "Are you sure you want to remove {titles} from your library?",
+  "@removeSure": {
+    "placeholders": {
+      "titles": {
+        "type": "Object"
+      }
+    }
+  },
+  "removeKeepQ": "{n, plural, one{You’ve watched {n} episode.} other{You’ve watched {n} episodes.}} Keep them in your watch history and stats, or delete them too?",
+  "@removeKeepQ": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "keepHistory": "Keep history",
+  "deleteEpisodes": "Delete episodes",
+  "removedTitles": "Removed {titles}",
+  "@removedTitles": {
+    "placeholders": {
+      "titles": {
+        "type": "Object"
+      }
+    }
+  },
+  "removedTitlesHistory": "Removed {titles} and their watched episodes",
+  "@removedTitlesHistory": {
+    "placeholders": {
+      "titles": {
+        "type": "Object"
+      }
+    }
+  },
+  "upNext": "Up next",
+  "episodeMarkedWatched": "{episode} marked watched",
+  "@episodeMarkedWatched": {
+    "placeholders": {
+      "episode": {
+        "type": "Object"
+      }
+    }
+  },
+  "markWatched": "Mark watched",
+  "markedWatched": "Marked watched",
+  "watchedRewind": "Watched. Be kind, rewind.",
+  "tape": "Tape",
+  "tapeHint": "Double tap to inspect",
+  "tapeTurnHint": "Tape. Drag sideways to turn it.",
+  "tapeTurned": "Turned",
+  "tapeFront": "Front cover",
+  "tapeSpine": "Spine",
+  "tapeOpenSide": "Open side, cassette label",
+  "tapeBack": "Back cover",
+  "tapeDegrees": "{n} degrees",
+  "@tapeDegrees": {
+    "placeholders": {
+      "n": {
+        "type": "Object"
+      }
+    }
+  },
+  "tapeNext": "next {episode}",
+  "@tapeNext": {
+    "placeholders": {
+      "episode": {
+        "type": "Object"
+      }
+    }
+  },
+  "favourites": "Favourites",
+  "favouritesEmpty": "Tap the heart on a show or movie to shelve its tape.",
+  "about": "About",
+  "episodes": "Episodes",
+  "more": "More",
+  "startWatching": "Start watching",
+  "customize": "Customize",
+  "takeOffShelf": "Take off the shelf",
+  "addToShelf": "Add to favourites shelf",
+  "stopWatching": "Stop watching",
+  "removeShow": "Remove show",
+  "removeMovie": "Remove movie",
+  "shareTitle": "{title} — tracking it on NextCue",
+  "@shareTitle": {
+    "placeholders": {
+      "title": {
+        "type": "Object"
+      }
+    }
+  },
+  "copied": "Copied to clipboard",
+  "changePoster": "Change poster",
+  "changeBanner": "Change banner",
+  "cast": "Cast",
+  "peopleAlsoWatched": "People also watched",
+  "whereToWatch": "Where to watch",
+  "lookingUp": "Looking it up…",
+  "offersFailed": "Couldn’t check right now. Try again later.",
+  "notOnJustWatch": "Not listed on JustWatch for {country}",
+  "@notOnJustWatch": {
+    "placeholders": {
+      "country": {
+        "type": "Object"
+      }
+    }
+  },
+  "dataFromJustWatch": "Data from JustWatch",
+  "offerStream": "Stream",
+  "offerFree": "Free",
+  "offerRent": "Rent",
+  "offerBuy": "Buy",
+  "offerYours": "Yours",
+  "offerYourService": "your service",
+  "askInterestShow": "What interests you most about this show?",
+  "askInterestMovie": "What interests you most about this movie?",
+  "pickAny": "Pick any",
+  "interestCast": "The cast",
+  "interestPremise": "The premise",
+  "interestCreators": "The creators",
+  "interestNetwork": "The network/platform",
+  "interestStudio": "The studio",
+  "interestFranchise": "The franchise or universe",
+  "interestReviews": "The reviews",
+  "interestFriend": "A friend recommended it",
+  "askRecommend": "Would you recommend it?",
+  "yes": "Yes",
+  "maybe": "Maybe",
+  "no": "No",
+  "showInfo": "Show info",
+  "movieInfo": "Movie info",
+  "addedByShow": "{n} people added this show",
+  "@addedByShow": {
+    "placeholders": {
+      "n": {
+        "type": "Object"
+      }
+    }
+  },
+  "addedByMovie": "{n} people added this movie",
+  "@addedByMovie": {
+    "placeholders": {
+      "n": {
+        "type": "Object"
+      }
+    }
+  },
+  "traktRating": "Trakt rating {rating} out of 10 from {votes} votes",
+  "@traktRating": {
+    "placeholders": {
+      "rating": {
+        "type": "Object"
+      },
+      "votes": {
+        "type": "Object"
+      }
+    }
+  },
+  "continueTracking": "Continue tracking",
+  "allEpisodes": "All episodes",
+  "markedUnwatchedX": "{what} marked unwatched",
+  "@markedUnwatchedX": {
+    "placeholders": {
+      "what": {
+        "type": "Object"
+      }
+    }
+  },
+  "markedWatchedX": "{what} marked watched",
+  "@markedWatchedX": {
+    "placeholders": {
+      "what": {
+        "type": "Object"
+      }
+    }
+  },
+  "whereWatched": "Where did you watch?",
+  "whereTheater": "Theater",
+  "whereOther": "Other",
+  "whereUnofficial": "Unofficial",
+  "rateShow": "Rate this show",
+  "rateMovie": "Rate this movie",
+  "showRating": "Show rating",
+  "movieRating": "Movie rating",
+  "noArtwork": "No alternate artwork available.",
+  "posterUpdated": "Poster updated",
+  "bannerUpdated": "Banner updated",
+  "selected": "Selected",
+  "spoilersAhead": "Spoilers ahead",
+  "spoilersBody": "You haven’t marked this episode as watched yet, and the discussion talks about everything that happens in it.\n\nMark it watched first — or peek at your own risk.",
+  "notYet": "Not yet",
+  "peekAnyway": "Peek anyway",
+  "markAsWatched": "Mark as watched",
+  "watched": "Watched",
+  "notWatched": "Not watched",
+  "markToRate": "Mark the episode as watched to rate it, react and pick your favorite.",
+  "watchedOn": "Watched on",
+  "devicePhone": "Phone",
+  "deviceTablet": "Tablet",
+  "deviceLaptop": "Laptop",
+  "rateBad": "Bad",
+  "rateOk": "OK",
+  "rateGood": "Good",
+  "rateGreat": "Great",
+  "rateWow": "Wow",
+  "rateEpisode": "Rate this episode",
+  "episodeRating": "Episode rating",
+  "rating": "Rating",
+  "notRated": "not rated",
+  "starsOf": "{n} of 5 stars",
+  "@starsOf": {
+    "placeholders": {
+      "n": {
+        "type": "Object"
+      }
+    }
+  },
+  "howFeel": "How did you feel?",
+  "feelShocked": "Shocked",
+  "feelFrustrated": "Frustrated",
+  "feelSad": "Sad",
+  "feelReflective": "Reflective",
+  "feelTouched": "Touched",
+  "feelAmused": "Amused",
+  "feelScared": "Scared",
+  "feelBored": "Bored",
+  "feelUnderstood": "Understood",
+  "feelThrilled": "Thrilled",
+  "feelConfused": "Confused",
+  "feelTense": "Tense",
+  "favoriteQ": "Who was your favorite?",
+  "episodeInfo": "Episode info",
+  "noSynopsis": "No description yet.",
+  "pullForDiscussion": "Pull up for the discussion",
+  "discussionLocked": "Discussion locked",
+  "discussionLockedHint": "Finish the episode first — spoilers live here.",
+  "unlockDiscussion": "Unlock discussion",
+  "discussion": "Discussion",
+  "write": "Write",
+  "commentsFailed": "Comments couldn’t load. Try again later.",
+  "noEpisodeComments": "No comments on this episode yet.",
+  "commentMinWords": "Write at least 5 words.",
+  "commentDemo": "Commenting needs your own account. The demo account is for looking around.",
+  "commentConnectTitle": "Connect Trakt to join",
+  "commentConnectBody": "Comments, replies and likes are posted with your Trakt account. Connect it once in Settings.",
+  "notNow": "Not now",
+  "openSettings": "Open Settings",
+  "postFailed": "Could not post. Try again.",
+  "addComment": "Add a comment",
+  "replyTo": "Reply to {user}",
+  "@replyTo": {
+    "placeholders": {
+      "user": {
+        "type": "Object"
+      }
+    }
+  },
+  "commentRules": "Posted on Trakt in English. At least 5 words.",
+  "commentHint": "What did you think?",
+  "commentReview": "{n, plural, one{{n} word} other{{n} words}}: Trakt will post this as a review.",
+  "@commentReview": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "containsSpoilers": "Contains spoilers",
+  "containsSpoilersHint": "Others see it hidden until they tap it.",
+  "posting": "Posting…",
+  "post": "Post",
+  "fromTrakt": "from Trakt",
+  "writeComment": "Write a comment",
+  "sortBy": "Sort by",
+  "popular": "Popular",
+  "newest": "Newest",
+  "noComments": "No comments yet.",
+  "spoilerTap": "Spoiler · tap to show",
+  "review": "Review",
+  "ratedOf": "rated {n}/10",
+  "@ratedOf": {
+    "placeholders": {
+      "n": {
+        "type": "Object"
+      }
+    }
+  },
+  "like": "Like",
+  "unlike": "Unlike",
+  "reply": "Reply",
+  "repliesFailed": "Replies couldn’t load.",
+  "repliesCount": "{n, plural, one{{n} reply} other{{n} replies}}",
+  "@repliesCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "traktUser": "Trakt user",
+  "feed": "Feed",
+  "discover": "Discover",
+  "activity": "Activity",
+  "search": "Search",
+  "searchShowsMovies": "Search shows and movies",
+  "showsAndMovies": "Shows & movies",
+  "users": "Users",
+  "groups": "Groups",
+  "keepTyping": "Keep typing…",
+  "sorry": "We’re sorry!",
+  "noMatchesFor": "We couldn’t find any matches for “{query}”",
+  "@noMatchesFor": {
+    "placeholders": {
+      "query": {
+        "type": "Object"
+      }
+    }
+  },
+  "noMatches": "No matches",
+  "trendingFallback": "A trending title on NextCue this week.",
+  "tasteProfile": "Your taste profile",
+  "tastePersonalise": "Personalise your picks",
+  "tasteIn30s": "Tell us what you like in 30 seconds",
+  "favouritesCount": "{n, plural, one{{n} favourite} other{{n} favourites}}",
+  "@favouritesCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "topShowsForYou": "Top shows for you",
+  "moviesForYou": "Movies for you",
+  "mostAnticipated": "Most anticipated shows",
+  "trendingMovies": "Trending movies",
+  "decideForMe": "Can’t pick? Decide for me",
+  "decideCount": "{n, plural, one{Spin for your {n} show} other{Spin for one of your {n} shows}}",
+  "@decideCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "decideNeedsTwo": "Add at least 2 shows to your watch list",
+  "watchedByCount": "Watched by {n} people",
+  "@watchedByCount": {
+    "placeholders": {
+      "n": {
+        "type": "Object"
+      }
+    }
+  },
+  "browse": "Browse",
+  "tvShows": "TV Shows",
+  "browseFailed": "Couldn’t load titles.",
+  "browseEmpty": "Nothing to browse right now.",
+  "decide": "Decide",
+  "decideEmpty": "Add at least 2 shows to your\nwatch list to decide.",
+  "flipAgain": "Flip again",
+  "spinAgain": "Spin again",
+  "rollAgain": "Roll again",
+  "pickIs": "And the pick is…",
+  "spinning": "Spinning…",
+  "flickWheel": "Flick the wheel or tap Spin",
+  "spin": "Spin",
+  "showsInDrum": "{n, plural, one{{n} show in the drum} other{{n} shows in the drum}}",
+  "@showsInDrum": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "rolling": "Rolling…",
+  "roll": "Roll",
+  "flipping": "Flipping…",
+  "flip": "Flip",
+  "tonightWatching": "Tonight you’re watching",
+  "collection": "Collection",
+  "noTapes": "No tapes yet",
+  "noTapesHint": "Track shows and movies to fill your shelves.",
+  "tapesCount": "{n, plural, one{{n} tape} other{{n} tapes}}",
+  "@tapesCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "shelfRange": "{from}–{to} of {total}",
+  "@shelfRange": {
+    "placeholders": {
+      "from": {
+        "type": "Object"
+      },
+      "to": {
+        "type": "Object"
+      },
+      "total": {
+        "type": "Object"
+      }
+    }
+  },
+  "selectedCount": "{n, plural, one{{n} selected} other{{n} selected}}",
+  "@selectedCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "clearSelection": "Clear selection",
+  "listView": "List view",
+  "tileView": "Tile view",
+  "noShowsYet": "No shows yet",
+  "noMoviesYet": "No movies yet",
+  "addShowsHint": "Add shows from Explore and they show up here.",
+  "addMoviesHint": "Add movies from Explore and they show up here.",
+  "removeTitles": "Remove {titles}",
+  "@removeTitles": {
+    "placeholders": {
+      "titles": {
+        "type": "Object"
+      }
+    }
+  },
+  "selectForRemoval": "Select for removal",
+  "watchedCount": "{n, plural, one{{n} watched} other{{n} watched}}",
+  "@watchedCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "next": "Next",
+  "showMyPicks": "Show my picks",
+  "quizGenresTitle": "What do you like to watch?",
+  "quizGenresHint": "Pick as many as you like. It shapes what NextCue recommends.",
+  "quizPlenty": "That’s plenty. We’ve got a feel for your taste.",
+  "quizTap": "Tap a title and we’ll suggest a few like it.",
+  "quizProgress": "Taste profile {percent}%. Keep going or finish any time.",
+  "@quizProgress": {
+    "placeholders": {
+      "percent": {
+        "type": "Object"
+      }
+    }
+  },
+  "quizTitlesTitle": "Pick a few you love",
+  "quizTitlesHint": "Tap shows and movies you enjoyed.",
+  "quizThreeBest": "Three or more works best.",
+  "quizPicked": "{n, plural, one{{n} picked.} other{{n} picked.}}",
+  "@quizPicked": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "likeTitle": "Like {title}",
+  "@likeTitle": {
+    "placeholders": {
+      "title": {
+        "type": "Object"
+      }
+    }
+  },
+  "tasteIntro": "NextCue learns from what you love, rate and watch. Fine-tune it here; Explore’s “for you” rails update right away.",
+  "tasteWeThink": "What we think you like",
+  "tasteGenres": "Your genres",
+  "tasteLoved": "Titles you love",
+  "tasteLovedEmpty": "Add titles you love and we’ll find more like them.",
+  "tasteNotForYou": "Not for you",
+  "tasteNotForYouEmpty": "Titles here, and ones like them, are shown less.",
+  "tasteAlso": "Also learning from",
+  "tasteSourceRated": "{n, plural, one{{n} title you rated 8 or more} other{{n} titles you rated 8 or more}}",
+  "@tasteSourceRated": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "tasteSourceWatched": "The shows you watch most",
+  "tasteSourceTrakt": "Trakt’s personal suggestions, when Trakt is connected",
+  "tasteStart": "Pick some genres or titles below to get started.",
+  "tasteLess": "Less into: {genres}",
+  "@tasteLess": {
+    "placeholders": {
+      "genres": {
+        "type": "Object"
+      }
+    }
+  },
+  "removeTitle": "Remove {title}",
+  "@removeTitle": {
+    "placeholders": {
+      "title": {
+        "type": "Object"
+      }
+    }
+  },
+  "tasteAddLoved": "A show or movie you love",
+  "tasteAddNot": "A show or movie that’s not for you",
+  "guest": "Guest",
+  "tvTime": "TV time",
+  "episodesWatched": "Episodes watched",
+  "movieTime": "Movie time",
+  "moviesWatched": "Movies watched",
+  "favouritesShelf": "Favourites shelf",
+  "stats": "Stats",
+  "trackShowsHint": "Track shows to see them here",
+  "trackMoviesHint": "Track movies to see them here",
+  "edit": "Edit",
+  "inviteText": "Track shows with me on NextCue!",
+  "inviteCopied": "Invite copied to clipboard",
+  "helpCenter": "Help center",
+  "helpText": "• Tap the check next to an episode to mark it watched.\n• Long-press any show or movie for quick actions.\n• Pull down on your watch list to see (and undo) your watch history.\n• Use the + button anywhere in Explore to add a title to Plan to watch.",
+  "helpCredit": "Metadata provided by TheTVDB.",
+  "gotIt": "Got it",
+  "following": "Following",
+  "followers": "Followers",
+  "months": "Months",
+  "daysAmount": "Days",
+  "hours": "Hours",
+  "searchFollowing": "Search following",
+  "peopleYouFollow": "People you follow",
+  "followsYou": "Follows you",
+  "follow": "Follow",
+  "notifications": "Notifications",
+  "editProfile": "Edit profile",
+  "female": "Female",
+  "male": "Male",
+  "nonBinary": "Non-binary",
+  "otherGender": "Other",
+  "preferNotToSay": "Prefer not to say",
+  "birthYear": "Birth year",
+  "gender": "Gender",
+  "personalInfo": "Personal information",
+  "onlyYouSee": "Only you see these.",
+  "saving": "Saving…",
+  "removing": "Removing…",
+  "coverUpdated": "Cover updated",
+  "demoReadOnly": "The demo profile can’t be edited.",
+  "demoReadOnlyHint": "Create a free account to set your own picture and cover.",
+  "coverPhoto": "Cover photo",
+  "coverSet": "Artwork from one of your titles",
+  "coverHint": "Pick artwork from your shows and movies",
+  "searchCountries": "Search countries",
+  "chooseTitle": "Choose a title",
+  "coverNeedsTitles": "Add shows or movies first: covers come from their artwork.",
+  "noTvdbArtwork": "TVDB has no artwork for this title yet.",
+  "artworkN": "Artwork {n}",
+  "@artworkN": {
+    "placeholders": {
+      "n": {
+        "type": "Object"
+      }
+    }
+  },
+  "profilePhoto": "Profile photo",
+  "yourPhoto": "Your photo",
+  "changePicture": "Change profile picture",
+  "photoHintWeb": "Choose a file, drag one in or paste it (Ctrl+V)",
+  "photoHintPhone": "Choose from your photos",
+  "pictureUpdated": "Profile picture updated",
+  "photosFailed": "Could not open your photos.",
+  "checkingPicture": "Checking your picture…",
+  "pictureRules": "Any picture of your choice works: you, your pet, a character, a poster. Not allowed: nudity, sexual or graphic content, self-harm, hate and extremist symbols.",
+  "pictureChecked": "Every picture is checked automatically by Cloudflare before it appears. Cloudflare doesn’t keep it.",
+  "pictureRefused": "Picture not accepted",
+  "pictureRefusedNotice": "The automatic check isn’t perfect. If you think it got this wrong, a person can take a look.",
+  "askForReview": "Ask for a manual review",
+  "sendingForReview": "Sending for review…",
+  "sentForReview": "Sent for review",
+  "sentForReviewBody": "Sent for review. If it’s approved, it becomes your profile picture; you’ll see the outcome under Profile photo.",
+  "reviewPending": "Your last picture is waiting for a manual review.",
+  "reviewRejected": "Your picture was reviewed by a person and not approved.",
+  "dropPicture": "Drop a picture here\nor paste it with Ctrl+V",
+  "noFilePicker": "This browser can’t open a file picker. Drag a picture here or paste one with Ctrl+V.",
+  "chooseAnother": "Choose another",
+  "chooseFile": "Choose a file",
+  "refusedSexual": "This picture looks too revealing or sexual.",
+  "refusedGore": "This picture looks graphic or gory.",
+  "refusedHate": "This picture looks like it shows an extremist symbol.",
+  "refusedOther": "This picture can’t be used as a profile photo.",
+  "pictureUnreadable": "That file isn’t a picture we can read.",
+  "pictureTooLarge": "That picture is too large.",
+  "pictureTooMany": "Too many new pictures. Try again tomorrow.",
+  "pictureCheckDown": "Pictures can’t be checked right now. Try again later.",
+  "pictureGone": "That picture is no longer available. Upload it again.",
+  "profileNeedsOnline": "Profile editing needs an online account.",
+  "nextCueUnreachable": "Could not reach NextCue. Check your connection.",
+  "account": "Account",
+  "app": "App",
+  "identification": "Identification",
+  "userId": "User ID",
+  "changePassword": "Change password",
+  "currentPassword": "Current password",
+  "newPassword": "New password",
+  "passwordChanged": "Password changed",
+  "connectedApps": "Connected apps",
+  "traktDemo": "Trakt isn’t available on the demo account. Create your own account to connect it.",
+  "importFromApps": "Import from other apps",
+  "importFromAppsHint": "Bring your history from TV Time, Letterboxd, IMDb and more, through Trakt",
+  "traktOff": "Trakt is not set up in this build.",
+  "streamingServices": "Streaming services",
+  "myServices": "My services",
+  "pickServices": "Pick the services you have",
+  "readPrivacy": "Read Privacy & Legal",
+  "privateProfile": "Set profile to private",
+  "privateProfileHint": "If your profile is private, you must approve follow requests. Only followers can see your activity.",
+  "logOut": "Log out",
+  "deleteAccount": "Delete account",
+  "deleteAccountQ": "Delete account?",
+  "deleteAccountBody": "This permanently deletes your account, watch history, lists and ratings, on every device. It cannot be undone.",
+  "passwordToConfirm": "Password to confirm",
+  "deleteFailed": "Could not delete the account. Try again.",
+  "deleteForever": "Delete forever",
+  "language": "Language",
+  "languageDevice": "Same as this device",
+  "languageHint": "Titles stay in English. Descriptions use your language when TheTVDB has them.",
+  "commentLanguages": "Select comment languages",
+  "commentLanguagesHint": "By default, comments are displayed in English and your device language",
+  "theme": "Theme",
+  "themeSystem": "Automatically sync app with device setting",
+  "themeLight": "Light mode",
+  "themeDark": "Dark mode",
+  "accentColour": "Accent colour",
+  "purple": "Purple",
+  "red": "Red",
+  "blue": "Blue",
+  "green": "Green",
+  "yellow": "Yellow",
+  "orange": "Orange",
+  "pink": "Pink",
+  "teal": "Teal",
+  "recommendations": "Recommendations",
+  "manageDisliked": "Manage disliked shows and movies",
+  "clearCache": "Clear cache",
+  "cacheCleared": "Cache cleared",
+  "tvDataCredit": "TV data from TheTVDB",
+  "episodesToDisplay": "Episodes to display",
+  "showingAllNetworks": "Showing every network",
+  "hidingNetworks": "Hiding {networks}",
+  "@hidingNetworks": {
+    "placeholders": {
+      "networks": {
+        "type": "Object"
+      }
+    }
+  },
+  "hideWatched": "Hide watched episodes",
+  "hideWatchedHint": "Episodes you already marked as watched leave Upcoming",
+  "notAvailableYet": "Not available yet — coming in an update",
+  "showAll": "Show all",
+  "noNetworks": "No networks yet. Track some shows and their networks appear here.",
+  "networksHint": "Switch off a network to hide its episodes from Upcoming.",
+  "networkNothing": "Nothing upcoming",
+  "upcomingEpisodes": "{n, plural, one{{n} upcoming episode} other{{n} upcoming episodes}}",
+  "@upcomingEpisodes": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "servicesFailed": "Couldn’t load services. Tap to retry.",
+  "servicesIntro": "Pick the services you pay for or use. Where to watch shows them first. Services in {country}.",
+  "@servicesIntro": {
+    "placeholders": {
+      "country": {
+        "type": "Object"
+      }
+    }
+  },
+  "notConnected": "Not connected",
+  "traktPerkSync": "Two-way sync of history, ratings and watchlist",
+  "traktPerkDevices": "Connect once, works on all your devices",
+  "traktPerkComments": "Read and write comments on every title",
+  "traktPerkTaste": "Better recommendations from your taste",
+  "connectTrakt": "Connect with Trakt",
+  "traktConnected": "Trakt connected.",
+  "traktConnectedAs": "Connected as {name}",
+  "@traktConnectedAs": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "traktYourAccount": "your Trakt account",
+  "syncingNow": "Syncing now…",
+  "notSyncedYet": "Not synced yet",
+  "syncedAgo": "Synced {ago}",
+  "@syncedAgo": {
+    "placeholders": {
+      "ago": {
+        "type": "Object"
+      }
+    }
+  },
+  "syncNow": "Sync now",
+  "changesWaiting": "{n, plural, one{{n} change waiting to send} other{{n} changes waiting to send}}",
+  "@changesWaiting": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "autoSync": "Auto-sync",
+  "autoSyncOn": "Changes sync within seconds and Trakt is checked when you open the app and every 15 minutes",
+  "autoSyncOff": "Nothing syncs until you tap Sync now",
+  "whatToSync": "What to sync",
+  "syncHistory": "Episodes and movies you watched",
+  "ratings": "Ratings",
+  "syncRatings": "Your star ratings (1-10 on Trakt)",
+  "watchlist": "Watchlist",
+  "syncWatchlist": "Shows and movies to watch later",
+  "stoppedShows": "Stopped shows",
+  "syncStopped": "Shown as “dropped” on Trakt",
+  "syncFavourites": "Your favorites on Trakt",
+  "disconnectTrakt": "Disconnect Trakt",
+  "disconnectTraktQ": "Disconnect Trakt?",
+  "disconnectTraktBody": "NextCue stops using your Trakt account on all your devices. Your history on Trakt stays there.",
+  "disconnect": "Disconnect",
+  "traktDisconnected": "Trakt disconnected.",
+  "traktLimitTitle": "Trakt app limit reached",
+  "traktLimitBody": "Your Trakt account already has the most connected apps a free account allows, so Trakt didn’t let NextCue connect.",
+  "traktLimitYouCan": "To connect NextCue, you can:",
+  "traktLimitDisconnect": "Disconnect an app you no longer use on trakt.tv, then tap Connect with Trakt again.",
+  "traktLimitVip": "Or get Trakt VIP, which lets you connect more apps.",
+  "manageApps": "Manage connected apps",
+  "learnVip": "Learn about Trakt VIP",
+  "traktSupport": "Want NextCue to work without this limit? Supporting NextCue helps us pay for Trakt’s paid API, which lifts it for everyone. Thank you for your support and understanding!",
+  "traktCodeExpired": "The code expired. Try again.",
+  "traktDenied": "Access was denied on Trakt.",
+  "traktConnectTitle": "Connect Trakt",
+  "traktOpenAndEnter": "Open {url} and enter this code:",
+  "@traktOpenAndEnter": {
+    "placeholders": {
+      "url": {
+        "type": "Object"
+      }
+    }
+  },
+  "traktWindowCloses": "This window closes once you approve.",
+  "traktCopyAndOpen": "Copy code and open Trakt",
+  "traktFailed": "Trakt sign-in failed.",
+  "traktCancelled": "Trakt sign-in was cancelled.",
+  "traktMismatch": "The Trakt sign-in did not match. Try again.",
+  "traktNotSetUp": "Trakt is not set up.",
+  "traktConnectFirst": "Connect Trakt first.",
+  "traktBusy": "Trakt is busy. Try again in a moment.",
+  "traktExpired": "Trakt sign-in expired. Connect again.",
+  "traktHttp": "Trakt answered with an error ({code}).",
+  "@traktHttp": {
+    "placeholders": {
+      "code": {
+        "type": "Object"
+      }
+    }
+  },
+  "traktUnreachable": "Trakt is not reachable right now. Try again in a moment.",
+  "traktAccountLimit": "Your Trakt account has reached its limit for this. Trakt VIP raises it.",
+  "traktAppsLimit": "Your Trakt account has reached its limit of connected apps.",
+  "traktUnknownTitle": "Trakt doesn’t know this title yet.",
+  "syncTooMany": "Too many requests right now. Sync will retry shortly.",
+  "syncProblem": "Sync hit a problem. It will retry automatically.",
+  "importTitle": "Bring your watch history with you",
+  "importIntro": "Three steps, about five minutes. Trakt does the importing, NextCue picks it up from Trakt.",
+  "importStep1": "Export your data from your old app",
+  "importStep1Body": "Most trackers let you download your history as a file. Pick your app below to see where to find it.",
+  "importStep2": "Import the file on Trakt",
+  "importStep2Body": "Sign in at trakt.tv, open Settings, then Data, and choose your old app under Import. Trakt matches the shows and movies for you.",
+  "importOpenTrakt": "Open Trakt import",
+  "importStep3Sync": "Sync NextCue",
+  "importStep3Connect": "Connect Trakt in NextCue",
+  "importStep3SyncBody": "Come back and tap Sync now. NextCue merges your Trakt history, ratings and watchlist with what you already track here. Nothing is deleted.",
+  "importStep3ConnectBody": "Connect Trakt in Settings. The first connect merges your Trakt history, ratings and watchlist with what you already track here. Nothing is deleted.",
+  "importNote": "Big imports can take Trakt a while to process. If something is missing, sync again a bit later.",
+  "importSyncing": "Syncing with Trakt…",
+  "importGoConnect": "Go to Connect Trakt",
+  "importExportData": "Export my data",
+  "importSaved": "history.csv saved",
+  "importApps": "Apps",
+  "importData": "Data",
+  "importWord": "Import",
+  "connected": "Connected",
+  "importTvTime": "Request a copy of your data from TV Time (Settings or their support page, “download my data”). They email you a file.",
+  "importLetterboxd": "Settings, then Import & Export, then Export your data.",
+  "importImdb": "Your Ratings or Watchlist, then the menu, then Export.",
+  "importNetflix": "Account, Profile, Viewing activity, then Download all (at the bottom of the page).",
+  "statEpisodeTime": "Time spent watching episodes",
+  "statEpisodes": "Total episodes watched",
+  "statAcross": "{n, plural, one{Across {n} show} other{Across {n} shows}}",
+  "@statAcross": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "statMostWatched": "Most watched shows",
+  "statShowsByStatus": "Shows by status",
+  "statAddedShows": "Added shows",
+  "statInLibrary": "In your library",
+  "statMovieTime": "Time spent watching movies",
+  "statOfLibrary": "Of {n} in your library",
+  "@statOfLibrary": {
+    "placeholders": {
+      "n": {
+        "type": "Object"
+      }
+    }
+  },
+  "statMoviesByStatus": "Movies by status",
+  "statNothing": "Nothing tracked yet.",
+  "advertisement": "Advertisement",
+  "sponsored": "Sponsored"
+}

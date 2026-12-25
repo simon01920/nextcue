@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
+import '../l10n/l10n.dart';
 import '../data/repository.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
@@ -110,16 +111,19 @@ class TapeStates {
   static String describe(TapeState st, {required bool isMovie}) {
     switch (st.kind) {
       case TapeStateKind.notStarted:
-        return 'not started';
+        return l10n.notStarted;
       case TapeStateKind.completed:
-        return 'completed';
+        return l10n.completed;
       case TapeStateKind.watching:
-        if (isMovie || st.total == 0) return 'watching';
-        return 'watching, ${st.watched} of ${st.total} episodes'
-            '${st.nextCode == null ? '' : ', next ${st.nextCode}'}';
+        if (isMovie || st.total == 0) return l10n.watching;
+        return [
+          l10n.watching,
+          l10n.episodesOf(st.watched, st.total),
+          if (st.nextCode != null) l10n.tapeNext(st.nextCode!),
+        ].join(', ');
       case TapeStateKind.newEpisode:
-        return 'new episode${st.nextCode == null ? '' : ' ${st.nextCode}'}, '
-            '${st.watched} of ${st.total} episodes';
+        return '${l10n.newEpisode}${st.nextCode == null ? '' : ' ${st.nextCode}'}, '
+            '${l10n.episodesOf(st.watched, st.total)}';
     }
   }
 }
@@ -344,9 +348,9 @@ class TapeCatalog extends ChangeNotifier implements TapeSource {
   @override
   String semanticsLabel(String titleId) {
     final t = _titles[titleId];
-    if (t == null) return 'Tape';
+    if (t == null) return l10n.tape;
     final st = stateOf(titleId)!;
-    final kind = t.kind == MediaKind.movie ? 'movie' : 'show';
+    final kind = t.kind == MediaKind.movie ? l10n.movie : l10n.show;
     return '${t.name}, $kind, '
         '${TapeStates.describe(st, isMovie: t.kind == MediaKind.movie)}';
   }

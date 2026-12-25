@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../data/repository.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
@@ -163,7 +164,7 @@ class _SearchBar extends StatelessWidget {
               decoration: InputDecoration(
                 isDense: true,
                 border: InputBorder.none,
-                hintText: 'Search shows and movies',
+                hintText: l10n.searchShowsMovies,
                 hintStyle: AppTextStyles.body
                     .copyWith(color: AppColors.textDisabled),
               ),
@@ -181,7 +182,7 @@ class _SearchBar extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           GestureDetector(
             onTap: onCancel,
-            child: Text('Cancel', style: AppTextStyles.linkText),
+            child: Text(l10n.cancel, style: AppTextStyles.linkText),
           ),
         ],
       ),
@@ -193,12 +194,14 @@ class _Segments extends StatelessWidget {
   final int index;
   final ValueChanged<int> onChanged;
   const _Segments({required this.index, required this.onChanged});
-  static const _labels = ['SHOWS & MOVIES', 'USERS', 'GROUPS'];
+  static List<String> get _labels => [caps(l10n.showsAndMovies), caps(l10n.users), caps(l10n.groups)];
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       height: 40,
-      child: Row(
+      // Long words (Hungarian) scroll on a small phone.
+      child: ListView(
+        scrollDirection: Axis.horizontal,
         children: [
           for (var i = 0; i < _labels.length; i++)
             GestureDetector(
@@ -264,7 +267,7 @@ class _ResultRow extends StatelessWidget {
                   Text(
                     [
                       if (title.yearLine.isNotEmpty) title.yearLine,
-                      title.kind == MediaKind.movie ? 'Movie' : 'Series',
+                      title.kind == MediaKind.movie ? l10n.movie : l10n.series,
                     ].join(' • '),
                     style: AppTextStyles.subtitle,
                   ),
@@ -304,7 +307,7 @@ class _KeepTyping extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.xxl),
-      child: Text('Keep typing…',
+      child: Text(l10n.keepTyping,
           textAlign: TextAlign.center, style: AppTextStyles.body),
     );
   }
@@ -319,9 +322,9 @@ class _NoResults extends StatelessWidget {
       padding: const EdgeInsets.only(top: AppSpacing.xxl),
       child: Column(
         children: [
-          Text("We're sorry!", style: AppTextStyles.rowTitleList),
+          Text(l10n.sorry, style: AppTextStyles.rowTitleList),
           const SizedBox(height: AppSpacing.sm),
-          Text('We couldn’t find any matches for “$query”',
+          Text(l10n.noMatchesFor(query),
               textAlign: TextAlign.center, style: AppTextStyles.body),
         ],
       ),

@@ -37,8 +37,8 @@ LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
 UMask=0077
-# API ~60 MB + the picture-check worker ~700 MB at peak (see moderation.js).
-MemoryMax=1200M
+# API ~80 MB (116 MB peak); resizing an uploaded picture adds a short peak.
+MemoryMax=400M
 
 [Install]
 WantedBy=multi-user.target

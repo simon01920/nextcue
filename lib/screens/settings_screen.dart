@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../l10n/l10n.dart';
 import '../services/api_cache.dart';
 import '../services/auth_service.dart';
 import '../services/demo_seed.dart' show demoEmail;
@@ -26,13 +27,12 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   int _tab = 0;
-  bool _displayLanguage = false;
   bool _private = false;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: Text(l10n.settings)),
       body: ContentColumn(
         child: Column(
           children: [
@@ -61,14 +61,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.md),
       children: [
-        _sectionHeaderRow('Identification', trailing: 'SAVE'),
-        _labelValue('Username', account?.displayName ?? '—'),
-        _labelValue('Email', account?.email ?? '—', link: true),
-        _labelValue('User ID', account?.uid ?? '—'),
+        _sectionHeaderRow(l10n.identification, trailing: caps(l10n.save)),
+        _labelValue(l10n.username, account?.displayName ?? '—'),
+        _labelValue(l10n.email, account?.email ?? '—', link: true),
+        _labelValue(l10n.userId, account?.uid ?? '—'),
         if (account?.hasPassword ?? false)
-          _navRow('Change password', onTap: _changePassword),
+          _navRow(l10n.changePassword, onTap: _changePassword),
         const Divider(height: AppSpacing.xxl),
-        _sectionHeaderRow('Connected apps'),
+        _sectionHeaderRow(l10n.connectedApps),
         if (trakt.isConfigured) ...[
           if (trakt.connected)
             TraktConnectedCard(
@@ -82,42 +82,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onConnect: _connectTrakt,
               blockedReason: account?.email == demoEmail &&
                       !TraktAuth.simulateAppLimit // preview builds only
-                  ? 'Trakt isn\'t available on the demo account. Create your '
-                      'own account to connect it.'
+                  ? l10n.traktDemo
                   : null,
             ),
           if (account?.email != demoEmail)
-            _navRow('Import from other apps',
-                sub: 'Bring your history from TV Time, Letterboxd, IMDb and '
-                    'more, through Trakt',
+            _navRow(l10n.importFromApps,
+                sub: l10n.importFromAppsHint,
                 onTap: () => context.push('/settings/import')),
         ] else
-          Text('Trakt is not set up in this build.',
+          Text(l10n.traktOff,
               style: AppTextStyles.subtitle),
         const Divider(height: AppSpacing.xxl),
-        _sectionHeaderRow('Streaming services', beta: true),
-        _navRow('My services',
+        _sectionHeaderRow(l10n.streamingServices, beta: true),
+        _navRow(l10n.myServices,
             sub: context.watch<AppState>().services.isEmpty
-                ? 'Pick the services you have'
+                ? l10n.pickServices
                 : context.watch<AppState>().services.join(', '),
             onTap: () => context.push('/settings/services')),
         const Divider(height: AppSpacing.xxl),
-        _sectionHeaderRow('Privacy'),
-        _labelValue('Read Privacy & Legal', ''),
-        _toggleRow('Set profile to private',
-            'If your profile is private, you must approve follow requests. '
-            'Only followers can see your activity.',
+        _sectionHeaderRow(l10n.privacy),
+        _labelValue(l10n.readPrivacy, ''),
+        _toggleRow(l10n.privateProfile,
+            l10n.privateProfileHint,
             _private, (v) => setState(() => _private = v)),
         const SizedBox(height: AppSpacing.xl),
         BrandButton(
-          label: 'LOG OUT',
+          label: caps(l10n.logOut),
           onTap: () => context.read<AuthController>().logout(),
         ),
         const SizedBox(height: AppSpacing.md),
         Center(
           child: TextButton(
             onPressed: _deleteAccount,
-            child: Text('DELETE ACCOUNT',
+            child: Text(caps(l10n.deleteAccount),
                 style: AppTextStyles.captionCaps
                     .copyWith(color: AppColors.error)),
           ),
@@ -146,37 +143,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return;
       } on PlatformException catch (e) {
         // The user closed Trakt's page.
-        if (e.code != 'CANCELED' && mounted) _say('Trakt sign-in failed.');
+        if (e.code != 'CANCELED' && mounted) _say(l10n.traktFailed);
         return;
       }
     }
     if (mounted && trakt.connected) {
-      _say('Trakt connected${trakt.username == null ? '' : ' as ${trakt.username}'}.');
+      _say(trakt.username == null
+        ? l10n.traktConnected
+        : l10n.traktConnectedAs(trakt.username!));
     }
   }
 
-  static const _categoryLabels = {
-    TraktCategory.history: ('Watch history', 'Episodes and movies you watched'),
-    TraktCategory.ratings: ('Ratings', 'Your star ratings (1-10 on Trakt)'),
-    TraktCategory.watchlist: ('Watchlist', 'Shows and movies to watch later'),
-    TraktCategory.dropped: ('Stopped shows', 'Shown as "dropped" on Trakt'),
-    TraktCategory.favorites: ('Favorites shelf', 'Your favorites on Trakt'),
+  static Map<TraktCategory, (String, String)> get _categoryLabels => {
+    TraktCategory.history: (l10n.watchHistory, l10n.syncHistory),
+    TraktCategory.ratings: (l10n.ratings, l10n.syncRatings),
+    TraktCategory.watchlist: (l10n.watchlist, l10n.syncWatchlist),
+    TraktCategory.dropped: (l10n.stoppedShows, l10n.syncStopped),
+    TraktCategory.favorites: (l10n.favouritesShelf, l10n.syncFavourites),
   };
 
   Future<void> _disconnectTrakt() async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Disconnect Trakt?'),
-        content: const Text('NextCue stops using your Trakt account on all '
-            'your devices. Your history on Trakt stays there.'),
+        title: Text(l10n.disconnectTraktQ),
+        content: Text(l10n.disconnectTraktBody),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
+              child: Text(l10n.cancel)),
           TextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Disconnect')),
+              child: Text(l10n.disconnect)),
         ],
       ),
     );
@@ -185,7 +183,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final sync = context.read<TraktSync>();
       await context.read<TraktAuth>().disconnect();
       await sync.reset(); // a new connection starts with a fresh merge
-      if (mounted) _say('Trakt disconnected.');
+      if (mounted) _say(l10n.traktDisconnected);
     } on TraktException catch (e) {
       if (mounted) _say(e.message);
     }
@@ -201,7 +199,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Change password'),
+          title: Text(l10n.changePassword),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -210,11 +208,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 TextField(
                     controller: current,
                     obscureText: true,
-                    decoration: const InputDecoration(labelText: 'Current password')),
+                    decoration: InputDecoration(labelText: l10n.currentPassword)),
                 TextField(
                     controller: next,
                     obscureText: true,
-                    decoration: const InputDecoration(labelText: 'New password')),
+                    decoration: InputDecoration(labelText: l10n.newPassword)),
                 const SizedBox(height: AppSpacing.sm),
                 PasswordRulesList(
                     password: next,
@@ -228,7 +226,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.cancel)),
             TextButton(
               onPressed: busy
                   ? null
@@ -242,7 +240,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         if (ctx.mounted) Navigator.pop(ctx);
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Password changed')));
+                              SnackBar(content: Text(l10n.passwordChanged)));
                         }
                       } on AuthException catch (e) {
                         setLocal(() => error = e.message);
@@ -250,7 +248,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         if (ctx.mounted) setLocal(() => busy = false);
                       }
                     },
-              child: const Text('Save'),
+              child: Text(l10n.save),
             ),
           ],
         ),
@@ -270,18 +268,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Delete account?'),
+          title: Text(l10n.deleteAccountQ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('This permanently deletes your account, watch history, '
-                  'lists and ratings, on every device. It cannot be undone.'),
+              Text(l10n.deleteAccountBody),
               if (needsPassword)
                 TextField(
                     controller: password,
                     obscureText: true,
-                    decoration: const InputDecoration(labelText: 'Password to confirm')),
+                    decoration: InputDecoration(labelText: l10n.passwordToConfirm)),
               if (error != null) ...[
                 const SizedBox(height: AppSpacing.sm),
                 Text(error!, style: AppTextStyles.subtitle.copyWith(color: AppColors.error)),
@@ -289,7 +286,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.cancel)),
             TextButton(
               onPressed: busy
                   ? null
@@ -305,13 +302,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         if (ctx.mounted) setLocal(() => error = e.message);
                       } catch (_) {
                         if (ctx.mounted) {
-                          setLocal(() => error = 'Could not delete the account. Try again.');
+                          setLocal(() => error = l10n.deleteFailed);
                         }
                       } finally {
                         if (ctx.mounted) setLocal(() => busy = false);
                       }
                     },
-              child: const Text('Delete forever', style: TextStyle(color: AppColors.error)),
+              child: Text(l10n.deleteForever, style: const TextStyle(color: AppColors.error)),
             ),
           ],
         ),
@@ -320,48 +317,85 @@ class _SettingsScreenState extends State<SettingsScreen> {
     password.dispose();
   }
 
+  /// Each language in its own words, so anyone finds theirs.
+  Future<void> _pickLanguage() async {
+    final appState = context.read<AppState>();
+    final pick = await showDialog<(Locale?,)>(
+      context: context,
+      builder: (d) => SimpleDialog(
+        title: Text(l10n.language),
+        children: [
+          for (final (locale, name) in [
+            (null, l10n.languageDevice),
+            ...appLanguages,
+          ])
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(d, (locale,)),
+              child: Semantics(
+                selected: locale == appState.language,
+                child: Row(children: [
+                  Icon(
+                      locale == appState.language
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_off,
+                      size: 20),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(child: Text(name, locale: locale)),
+                ]),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (pick != null) await appState.setLanguage(pick.$1);
+  }
+
   Widget _appTab() {
     final appState = context.watch<AppState>();
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.md),
       children: [
-        _sectionHeaderRow('Titles'),
-        _toggleRow('Display in your language',
-            'By default, titles will display in English', _displayLanguage,
-            (v) => setState(() => _displayLanguage = v)),
+        _sectionHeaderRow(l10n.language),
+        _navRow(
+            appLanguages
+                    .where((l) => l.$1 == appState.language)
+                    .firstOrNull
+                    ?.$2 ??
+                l10n.languageDevice,
+            sub: l10n.languageHint,
+            onTap: _pickLanguage),
         const Divider(height: AppSpacing.xxl),
-        _sectionHeaderRow('Comments'),
-        _navRow('Select comment languages',
-            sub: 'By default, comments are displayed in English and your '
-                'device language'),
+        _sectionHeaderRow(l10n.comments),
+        _navRow(l10n.commentLanguages,
+            sub: l10n.commentLanguagesHint),
         const Divider(height: AppSpacing.xxl),
-        _sectionHeaderRow('Theme'),
-        _radioRow('Automatically sync app with device setting',
+        _sectionHeaderRow(l10n.theme),
+        _radioRow(l10n.themeSystem,
             ThemeMode.system, appState),
-        _radioRow('Light Mode', ThemeMode.light, appState),
-        _radioRow('Dark Mode', ThemeMode.dark, appState),
+        _radioRow(l10n.themeLight, ThemeMode.light, appState),
+        _radioRow(l10n.themeDark, ThemeMode.dark, appState),
         const SizedBox(height: AppSpacing.md),
-        Text('Accent colour', style: AppTextStyles.body),
+        Text(l10n.accentColour, style: AppTextStyles.body),
         const SizedBox(height: AppSpacing.sm),
         _AccentPicker(
             value: appState.accent, onChanged: (c) => appState.setAccent(c)),
         const Divider(height: AppSpacing.xxl),
-        _sectionHeaderRow('Recommendations'),
-        _navRow('Manage disliked shows and movies'),
+        _sectionHeaderRow(l10n.recommendations),
+        _navRow(l10n.manageDisliked),
         const SizedBox(height: AppSpacing.xl),
         BrandButton(
-          label: 'CLEAR CACHE',
+          label: caps(l10n.clearCache),
           onTap: () async {
             await context.read<ApiCache>().clear();
             if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                duration: Duration(seconds: 2),
-                content: Text('API cache cleared')));
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                duration: const Duration(seconds: 2),
+                content: Text(l10n.cacheCleared)));
           },
         ),
         const SizedBox(height: AppSpacing.md),
         Center(
-            child: Text('NEXTCUE 1.0.0 · TV data from TheTVDB',
+            child: Text('NEXTCUE 1.0.0 · ${l10n.tvDataCredit}',
                 style: AppTextStyles.microCaps)),
       ],
     );
@@ -373,15 +407,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.md),
       children: [
-        _sectionHeaderRow('Episodes to display', beta: true),
-        _navRow('Filter networks',
+        _sectionHeaderRow(l10n.episodesToDisplay, beta: true),
+        _navRow(l10n.filterNetworks,
             sub: hidden.isEmpty
-                ? 'Showing every network'
-                : 'Hiding ${hidden.join(', ')}',
+                ? l10n.showingAllNetworks
+                : l10n.hidingNetworks(hidden.join(', ')),
             onTap: () => context.push('/settings/networks')),
         _toggleRow(
-            'Hide watched episodes',
-            'Episodes you already marked as watched leave Upcoming',
+            l10n.hideWatched,
+            l10n.hideWatchedHint,
             appState.upcomingHideWatched,
             appState.setUpcomingHideWatched),
       ],
@@ -439,9 +473,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           // screen exists it says so instead of ignoring the tap.
           () => ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
-            ..showSnackBar(const SnackBar(
-                duration: Duration(seconds: 2),
-                content: Text('Not available yet — coming in an update'))),
+            ..showSnackBar(SnackBar(
+                duration: const Duration(seconds: 2),
+                content: Text(l10n.notAvailableYet))),
       child: Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
       child: Row(
@@ -512,7 +546,8 @@ class _SettingsTabs extends StatelessWidget {
   final int index;
   final ValueChanged<int> onChanged;
   const _SettingsTabs({required this.index, required this.onChanged});
-  static const _labels = ['ACCOUNT', 'APP', 'UPCOMING'];
+  static List<String> get _labels =>
+      [caps(l10n.account), caps(l10n.app), caps(l10n.upcoming)];
   @override
   Widget build(BuildContext context) {
     return SizedBox(
@@ -611,7 +646,7 @@ class _TraktDeviceDialogState extends State<_TraktDeviceDialog> {
           Navigator.pop(context);
         case 'pending':
           if (DateTime.now().isAfter(_deadline!)) {
-            setState(() => _error = 'The code expired. Try again.');
+            setState(() => _error = l10n.traktCodeExpired);
           } else {
             _schedule(_interval);
           }
@@ -620,13 +655,13 @@ class _TraktDeviceDialogState extends State<_TraktDeviceDialog> {
           _interval += const Duration(seconds: 5);
           _schedule(_interval);
         case 'denied':
-          setState(() => _error = 'Access was denied on Trakt.');
+          setState(() => _error = l10n.traktDenied);
         case 'app_limit':
           final host = Navigator.of(context).context;
           Navigator.pop(context);
           if (host.mounted) await showTraktAppLimitNotice(host);
         default:
-          setState(() => _error = 'The code expired. Try again.');
+          setState(() => _error = l10n.traktCodeExpired);
       }
     });
   }
@@ -635,7 +670,7 @@ class _TraktDeviceDialogState extends State<_TraktDeviceDialog> {
   Widget build(BuildContext context) {
     final code = _code;
     return AlertDialog(
-      title: const Text('Connect Trakt'),
+      title: Text(l10n.traktConnectTitle),
       content: _error != null
           ? Text(_error!, style: const TextStyle(color: AppColors.error))
           : code == null
@@ -646,21 +681,21 @@ class _TraktDeviceDialogState extends State<_TraktDeviceDialog> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Open ${code.verificationUrl} and enter this code:',
+                    Text(l10n.traktOpenAndEnter(code.verificationUrl),
                         style: AppTextStyles.subtitle),
                     const SizedBox(height: AppSpacing.md),
                     SelectableText(code.userCode,
                         style: AppTextStyles.screenTitle
                             .copyWith(letterSpacing: 4)),
                     const SizedBox(height: AppSpacing.sm),
-                    Text('This window closes once you approve.',
+                    Text(l10n.traktWindowCloses,
                         style: AppTextStyles.subtitle),
                   ],
                 ),
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel')),
+            child: Text(l10n.cancel)),
         if (code != null && _error == null)
           TextButton(
             onPressed: () {
@@ -668,12 +703,23 @@ class _TraktDeviceDialogState extends State<_TraktDeviceDialog> {
               launchUrl(Uri.parse(code.verificationUrl),
                   mode: LaunchMode.externalApplication);
             },
-            child: const Text('Copy code and open Trakt'),
+            child: Text(l10n.traktCopyAndOpen),
           ),
       ],
     );
   }
 }
+
+String _accentName(AccentChoice c) => switch (c) {
+      AccentChoice.purple => l10n.purple,
+      AccentChoice.red => l10n.red,
+      AccentChoice.blue => l10n.blue,
+      AccentChoice.green => l10n.green,
+      AccentChoice.yellow => l10n.yellow,
+      AccentChoice.orange => l10n.orange,
+      AccentChoice.pink => l10n.pink,
+      AccentChoice.teal => l10n.teal,
+    };
 
 /// Tint swatches (Settings > App > Theme).
 class _AccentPicker extends StatelessWidget {
@@ -691,7 +737,7 @@ class _AccentPicker extends StatelessWidget {
           Semantics(
             button: true,
             selected: c == value,
-            label: '${c.label} accent',
+            label: '${l10n.accentColour}: ${_accentName(c)}',
             excludeSemantics: true,
             child: GestureDetector(
               onTap: () {
@@ -720,7 +766,7 @@ class _AccentPicker extends StatelessWidget {
                           : null,
                     ),
                     const SizedBox(height: AppSpacing.xs),
-                    Text(c == AccentChoice.purple ? 'Purple' : c.label,
+                    Text(_accentName(c),
                         style: AppTextStyles.microCaps),
                   ],
                 ),

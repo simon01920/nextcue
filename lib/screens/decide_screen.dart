@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../data/repository.dart';
 import '../models/models.dart';
 import '../theme/tokens.dart';
@@ -72,10 +73,10 @@ class _DecideScreenState extends State<DecideScreen> {
                     key: ValueKey('result$_round'),
                     entry: _result!,
                     again: titles.length == 2
-                        ? 'FLIP AGAIN'
+                        ? caps(l10n.flipAgain)
                         : titles.length <= 8
-                            ? 'SPIN AGAIN'
-                            : 'ROLL AGAIN',
+                            ? caps(l10n.spinAgain)
+                            : caps(l10n.rollAgain),
                     onWatch: () {
                       final t = _result!.title;
                       context.pushReplacement(
@@ -101,7 +102,7 @@ class _DecideScreenState extends State<DecideScreen> {
     if (titles.length < 2) {
       return Center(
         child: Text(
-          'Add at least 2 shows to your\nwatch list to decide.',
+          l10n.decideEmpty,
           textAlign: TextAlign.center,
           style: AppTextStyles.body,
         ),
@@ -136,7 +137,7 @@ class _Header extends StatelessWidget {
                 color: AppColors.textPrimary, size: 26),
           ),
           const SizedBox(width: AppSpacing.sm),
-          Text('Decide', style: AppTextStyles.screenTitle),
+          Text(l10n.decide, style: AppTextStyles.screenTitle),
         ],
       ),
     );
@@ -360,8 +361,8 @@ class _WheelDeciderState extends State<_WheelDecider>
           children: [
             Text(
               _spinning
-                  ? (landed ? 'AND THE PICK IS…' : 'SPINNING…')
-                  : 'FLICK THE WHEEL OR TAP SPIN',
+                  ? (landed ? caps(l10n.pickIs) : caps(l10n.spinning))
+                  : caps(l10n.flickWheel),
               style: AppTextStyles.captionCaps,
             ),
             const SizedBox(height: AppSpacing.lg),
@@ -439,7 +440,7 @@ class _WheelDeciderState extends State<_WheelDecider>
             SizedBox(
               width: 220,
               child: BrandButton(
-                label: _spinning ? 'SPINNING…' : 'SPIN',
+                label: _spinning ? caps(l10n.spinning) : caps(l10n.spin),
                 onTap: _spinning ? null : () => _spin(),
               ),
             ),
@@ -743,7 +744,7 @@ class _ReelDeciderState extends State<_ReelDecider> {
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Text('$_n SHOWS IN THE DRUM',
+        Text(caps(l10n.showsInDrum(_n)),
             style: AppTextStyles.captionCaps),
         const SizedBox(height: AppSpacing.xl),
         SizedBox(
@@ -819,7 +820,7 @@ class _ReelDeciderState extends State<_ReelDecider> {
         SizedBox(
           width: 220,
           child: BrandButton(
-            label: _spinning ? 'ROLLING…' : 'ROLL',
+            label: _spinning ? caps(l10n.rolling) : caps(l10n.roll),
             onTap: _spinning ? null : _spin,
           ),
         ),
@@ -992,7 +993,7 @@ class _CoinDeciderState extends State<_CoinDecider>
         SizedBox(
           width: 220,
           child: BrandButton(
-            label: _flipping ? 'FLIPPING…' : 'FLIP',
+            label: _flipping ? caps(l10n.flipping) : caps(l10n.flip),
             onTap: _flipping ? null : _flip,
           ),
         ),
@@ -1133,7 +1134,7 @@ class _ResultOverlay extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text("TONIGHT YOU'RE WATCHING",
+                  Text(caps(l10n.tonightWatching),
                       style: AppTextStyles.captionCaps),
                   const SizedBox(height: AppSpacing.lg),
                   // Poster pops in a beat after the card.
@@ -1182,7 +1183,7 @@ class _ResultOverlay extends StatelessWidget {
                   SizedBox(
                     width: 240,
                     child:
-                        BrandButton(label: 'START WATCHING', onTap: onWatch),
+                        BrandButton(label: caps(l10n.startWatching), onTap: onWatch),
                   ),
                   const SizedBox(height: AppSpacing.md),
                   TextButton(

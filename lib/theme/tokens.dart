@@ -108,6 +108,7 @@ enum AccentChoice {
 
   const AccentChoice(this.label, this.base, this.alt,
       [this.ink = const Color(0xFFFFFFFF)]);
+  /// English; the settings show it translated.
   final String label;
   final Color base;
   final Color alt;

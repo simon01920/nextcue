@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../l10n/l10n.dart';
 import '../services/cloud_sync.dart';
 import '../theme/tokens.dart';
 
@@ -562,6 +563,33 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     _prefs ??= await SharedPreferences.getInstance();
     await _prefs!.setString(accentKey, c.name);
+  }
+
+  /// The app's language (Settings > App), or null for the device's. Per
+  /// device, like the tint.
+  static const languageKey = 'nextcue.language';
+  Locale? _language;
+  Locale? get language => _language;
+
+  /// Reads the saved language; call once before the first frame.
+  void restoreLanguage(SharedPreferences prefs) {
+    final saved = prefs.getString(languageKey);
+    _language = appLanguages
+        .where((l) => l.$1.toLanguageTag() == saved)
+        .firstOrNull
+        ?.$1;
+  }
+
+  Future<void> setLanguage(Locale? l) async {
+    if (l == _language) return;
+    _language = l;
+    notifyListeners();
+    _prefs ??= await SharedPreferences.getInstance();
+    if (l == null) {
+      await _prefs!.remove(languageKey);
+    } else {
+      await _prefs!.setString(languageKey, l.toLanguageTag());
+    }
   }
 
   // Watched episodes -----------------------------------------------------

@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../data/countries.dart';
+import '../l10n/l10n.dart';
 import '../data/repository.dart';
 import '../models/models.dart';
 import '../services/api_cache.dart';
@@ -50,8 +53,8 @@ class _TitleDetailScreenState extends State<TitleDetailScreen> {
             }
             final title = snap.data!;
             final tabs = title.isShow
-                ? const ['ABOUT', 'EPISODES']
-                : const ['ABOUT', 'MORE'];
+                ? [caps(l10n.about), caps(l10n.episodes)]
+                : [caps(l10n.about), caps(l10n.more)];
             return CustomScrollView(
               slivers: [
                 SliverToBoxAdapter(child: _Banner(title: title)),
@@ -160,11 +163,11 @@ class _Banner extends StatelessWidget {
   }
 
   static String _statusLabel(TrackStatus? s) => switch (s) {
-        TrackStatus.watching => 'Watching',
-        TrackStatus.planToWatch => 'Watch later',
-        TrackStatus.stopped => 'Stopped',
-        TrackStatus.completed => 'Completed',
-        null => 'Not added',
+        TrackStatus.watching => l10n.watching,
+        TrackStatus.planToWatch => l10n.watchLater,
+        TrackStatus.stopped => l10n.stopped,
+        TrackStatus.completed => l10n.completed,
+        null => l10n.notAdded,
       };
 
   void _overflow(BuildContext context, AppState appState) {
@@ -189,41 +192,40 @@ class _Banner extends StatelessWidget {
               ),
             ),
             if (status != TrackStatus.watching)
-              _sheetItem(c, Icons.play_circle_outline, 'Start watching',
+              _sheetItem(c, Icons.play_circle_outline, l10n.startWatching,
                   () => appState.setStatus(title.id, TrackStatus.watching)),
-            _sheetItem(c, Icons.edit, 'Customize', () => _customize(context)),
+            _sheetItem(c, Icons.edit, l10n.customize, () => _customize(context)),
             _sheetItem(
                 c,
                 fav ? Icons.favorite : Icons.favorite_border,
-                fav ? 'Take off the shelf' : 'Add to favourites shelf',
+                fav ? l10n.takeOffShelf : l10n.addToShelf,
                 () {
               if (!appState.toggleFavorite(title.id)) {
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                   backgroundColor: AppColors.surfaceElevated,
                   behavior: SnackBarBehavior.floating,
                   content: Text(
-                    'Shelf full — ${AppState.favoriteLimitFree} tapes on '
-                    'the free shelf. Take one off first.',
+                    l10n.shelfFull(AppState.favoriteLimitFree),
                     style: AppTextStyles.body,
                   ),
                 ));
               }
             }),
-            _sheetItem(c, Icons.schedule, 'Watch later',
+            _sheetItem(c, Icons.schedule, l10n.watchLater,
                 () => appState.setStatus(title.id, TrackStatus.planToWatch)),
-            _sheetItem(c, Icons.cancel_outlined, 'Stop watching',
+            _sheetItem(c, Icons.cancel_outlined, l10n.stopWatching,
                 () => appState.setStatus(title.id, TrackStatus.stopped)),
             _sheetItem(
                 c,
                 Icons.remove_circle_outline,
-                title.isShow ? 'Remove show' : 'Remove movie',
+                title.isShow ? l10n.removeShow : l10n.removeMovie,
                 () => confirmRemoveTitles(context, [title.id])),
-            _sheetItem(c, Icons.ios_share, 'Share', () {
+            _sheetItem(c, Icons.ios_share, l10n.share, () {
               Clipboard.setData(ClipboardData(
-                  text: '${title.name} — tracking it on NextCue'));
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                  duration: Duration(seconds: 2),
-                  content: Text('Copied to clipboard')));
+                  text: l10n.shareTitle(title.name)));
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  duration: const Duration(seconds: 2),
+                  content: Text(l10n.copied)));
             }),
           ],
         ),
@@ -239,9 +241,9 @@ class _Banner extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _sheetItem(c, Icons.image, 'Change poster',
+            _sheetItem(c, Icons.image, l10n.changePoster,
                 () => _artworkPicker(context, poster: true)),
-            _sheetItem(c, Icons.panorama, 'Change banner',
+            _sheetItem(c, Icons.panorama, l10n.changeBanner,
                 () => _artworkPicker(context, poster: false)),
           ],
         ),
@@ -314,10 +316,10 @@ class _AboutTab extends StatelessWidget {
         _ShowInfo(title: title),
         const AdSlot(placement: 'title_about'),
         if (title.cast.isNotEmpty) ...[
-          const SectionHeader('Cast'),
+          SectionHeader(l10n.cast),
           _CastRail(cast: title.cast),
         ],
-        SectionHeader('People also watched',
+        SectionHeader(l10n.peopleAlsoWatched,
             onMore: () => context.push(
                 '/browse?kind=${title.isShow ? 'show' : 'movie'}')),
         _AlsoWatchedRail(repo: repo),
@@ -345,14 +347,14 @@ class _WhereToWatchState extends State<_WhereToWatch> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Where to watch',
+          Text(l10n.whereToWatch,
               style: AppTextStyles.sectionHeader.copyWith(fontSize: 18)),
           const SizedBox(height: AppSpacing.sm),
           FutureBuilder<List<WatchOffer>?>(
             future: _offers,
             builder: (context, snap) {
               if (snap.connectionState != ConnectionState.done) {
-                return Text('Looking it up…', style: AppTextStyles.subtitle);
+                return Text(l10n.lookingUp, style: AppTextStyles.subtitle);
               }
               final mine = context.watch<AppState>();
               final all = snap.data;
@@ -364,11 +366,12 @@ class _WhereToWatchState extends State<_WhereToWatch> {
                       ...all.where((o) => !mine.hasService(o.service)),
                     ];
               if (offers == null) {
-                return Text("Couldn't check right now. Try again later.",
+                return Text(l10n.offersFailed,
                     style: AppTextStyles.subtitle);
               }
               if (offers.isEmpty) {
-                return Text('Not listed on JustWatch for ${JustWatchApi.country}',
+                return Text(l10n.notOnJustWatch(
+                      countries[JustWatchApi.country] ?? JustWatchApi.country),
                     style: AppTextStyles.subtitle);
               }
               return SizedBox(
@@ -385,7 +388,7 @@ class _WhereToWatchState extends State<_WhereToWatch> {
             },
           ),
           const SizedBox(height: AppSpacing.xs),
-          Text('Data from JustWatch', style: AppTextStyles.microCaps),
+          Text(l10n.dataFromJustWatch, style: AppTextStyles.microCaps),
         ],
       ),
     );
@@ -404,15 +407,19 @@ class _OfferTile extends StatelessWidget {
   final WatchOffer offer;
   final bool yours;
   const _OfferTile({required this.offer, this.yours = false});
-  static const _types = {
-    'FLATRATE': 'STREAM', 'FREE': 'FREE', 'ADS': 'FREE', 'RENT': 'RENT', 'BUY': 'BUY',
-  };
+  static Map<String, String> get _types => {
+        'FLATRATE': caps(l10n.offerStream),
+        'FREE': caps(l10n.offerFree),
+        'ADS': caps(l10n.offerFree),
+        'RENT': caps(l10n.offerRent),
+        'BUY': caps(l10n.offerBuy),
+      };
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
       label: '${offer.service}, ${_types[offer.type] ?? offer.type}'
-          '${yours ? ', your service' : ''}',
+          '${yours ? ', ${l10n.offerYourService}' : ''}',
       child: GestureDetector(
         onTap: offer.url.isEmpty
             ? null
@@ -426,7 +433,7 @@ class _OfferTile extends StatelessWidget {
                 imageAsset: offer.iconUrl,
                 label: offer.service),
             const SizedBox(height: AppSpacing.xs),
-            Text(yours ? 'YOURS' : (_types[offer.type] ?? offer.type),
+            Text(yours ? caps(l10n.offerYours) : (_types[offer.type] ?? offer.type),
                 style: AppTextStyles.microCaps.copyWith(
                     color: yours ? AppColors.success : null)),
           ],
@@ -467,9 +474,9 @@ class _Survey extends StatelessWidget {
                 borderRadius: BorderRadius.circular(AppRadius.md),
                 border: on ? Border.all(color: AppColors.accent) : null,
               ),
-              child: Text(label,
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.captionCaps.copyWith(
+              child: Text(answerLabel(label),
+                textAlign: TextAlign.center,
+                style: AppTextStyles.captionCaps.copyWith(
                       color: on ? AppColors.accentAlt : AppColors.textPrimary)),
             ),
           ),
@@ -478,16 +485,16 @@ class _Survey extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(
         children: [
-          Text('WHAT INTERESTS YOU MOST ABOUT THIS ${isShow ? 'SHOW' : 'MOVIE'}?',
+          Text(caps(isShow ? l10n.askInterestShow : l10n.askInterestMovie),
               textAlign: TextAlign.center, style: AppTextStyles.captionCaps),
-          Text('Pick any', style: AppTextStyles.microCaps),
+          Text(l10n.pickAny, style: AppTextStyles.microCaps),
           const SizedBox(height: AppSpacing.md),
           for (final o in interestOptions)
             chip(isShow || o != 'THE NETWORK/PLATFORM' ? o : 'THE STUDIO',
                 interests.contains(o),
                 () => context.read<AppState>().toggleAnswer(title.id, 'interests', o)),
           const SizedBox(height: AppSpacing.lg),
-          Text('WOULD YOU RECOMMEND IT?', style: AppTextStyles.captionCaps),
+          Text(caps(l10n.askRecommend), style: AppTextStyles.captionCaps),
           const SizedBox(height: AppSpacing.md),
           for (final o in const ['YES', 'MAYBE', 'NO'])
             chip(o, recommend == o,
@@ -499,6 +506,9 @@ class _Survey extends StatelessWidget {
   }
 }
 
+/// The count comes in thousands.
+String _thousands(int k) => NumberFormat.compact().format(k * 1000);
+
 class _ShowInfo extends StatelessWidget {
   final MediaTitle title;
   const _ShowInfo({required this.title});
@@ -509,10 +519,10 @@ class _ShowInfo extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title.isShow ? 'Show info' : 'Movie info',
+          Text(title.isShow ? l10n.showInfo : l10n.movieInfo,
               style: AppTextStyles.sectionHeader.copyWith(fontSize: 18)),
           const SizedBox(height: AppSpacing.xs),
-          Text('${title.yearLine} • ${title.genres.join(', ')}',
+          Text('${title.yearLine} • ${title.genres.map(genreLabel).join(', ')}',
               style: AppTextStyles.subtitle),
           const SizedBox(height: AppSpacing.sm),
           if (title.starRating != null)
@@ -535,7 +545,9 @@ class _ShowInfo extends StatelessWidget {
               children: [
                 Icon(Icons.people, size: 18, color: AppColors.textMuted),
                 const SizedBox(width: AppSpacing.sm),
-                Text('${title.addedByCount} tis. added this ${title.isShow ? 'show' : 'movie'}',
+                Text(title.isShow
+                    ? l10n.addedByShow(_thousands(title.addedByCount!))
+                    : l10n.addedByMovie(_thousands(title.addedByCount!)),
                     style: AppTextStyles.subtitle),
               ],
             ),
@@ -649,9 +661,7 @@ class _CommunityRatingState extends State<_CommunityRating> {
       .communityRating(widget.titleId)
       .catchError((Object _) => null);
 
-  static String _count(int n) => n >= 1000
-      ? '${(n / 1000).toStringAsFixed(n >= 10000 ? 0 : 1)}k'
-      : '$n';
+  static String _count(int n) => NumberFormat.compact().format(n);
 
   @override
   Widget build(BuildContext context) {
@@ -662,8 +672,7 @@ class _CommunityRatingState extends State<_CommunityRating> {
         if (r == null) return const SizedBox.shrink();
         final (rating, votes) = r;
         return Semantics(
-          label: 'Trakt rating ${rating.toStringAsFixed(1)} out of 10 '
-              'from $votes votes',
+          label: l10n.traktRating(rating.toStringAsFixed(1), votes),
           excludeSemantics: true,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -697,7 +706,7 @@ class _CommentsRow extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-                child: Text('Comments',
+                child: Text(l10n.comments,
                     style: AppTextStyles.sectionHeader.copyWith(fontSize: 18))),
             Icon(Icons.chevron_right, color: AppColors.textMuted),
           ],
@@ -726,7 +735,7 @@ class _EpisodesTabState extends State<_EpisodesTab> {
     final rows = <Widget Function()>[
       () => Padding(
             padding: const EdgeInsets.all(AppSpacing.md),
-            child: Text('Continue tracking',
+            child: Text(l10n.continueTracking,
                 style: AppTextStyles.rowTitleList),
           ),
       () => _ContinueRail(title: title),
@@ -735,7 +744,7 @@ class _EpisodesTabState extends State<_EpisodesTab> {
             child: Row(
               children: [
                 Expanded(
-                    child: Text('All episodes',
+                    child: Text(l10n.allEpisodes,
                         style: AppTextStyles.rowTitleList)),
                 Icon(Icons.check_circle_outline, color: AppColors.textMuted),
               ],
@@ -875,8 +884,8 @@ class _SeasonGroup extends StatelessWidget {
                             ..showSnackBar(SnackBar(
                               duration: const Duration(seconds: 2),
                               content: Text(allWatched
-                                  ? '${s.label} marked unwatched'
-                                  : '${s.label} marked watched'),
+                                  ? l10n.markedUnwatchedX(s.label)
+                                  : l10n.markedWatchedX(s.label)),
                             ));
                         },
                 ),
@@ -964,7 +973,7 @@ class _MoreTabState extends State<_MoreTab> {
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(
         children: [
-          Text('WHERE DID YOU WATCH?', style: AppTextStyles.captionCaps),
+          Text(caps(l10n.whereWatched), style: AppTextStyles.captionCaps),
           const SizedBox(height: AppSpacing.md),
           FutureBuilder<List<WatchOffer>?>(
             future: _offers,
@@ -989,12 +998,12 @@ class _MoreTabState extends State<_MoreTab> {
             },
           ),
           const SizedBox(height: AppSpacing.xl),
-          Text('RATE THIS ${widget.title.isShow ? 'SHOW' : 'MOVIE'}',
+          Text(caps(widget.title.isShow ? l10n.rateShow : l10n.rateMovie),
               style: AppTextStyles.captionCaps),
           const SizedBox(height: AppSpacing.sm),
           HalfStarRating(
             value: rating,
-            label: '${widget.title.isShow ? 'Show' : 'Movie'} rating',
+            label: widget.title.isShow ? l10n.showRating : l10n.movieRating,
             onChanged: (v) => context.read<AppState>().rate(id, v),
           ),
         ],
@@ -1029,7 +1038,7 @@ class _MoreTabState extends State<_MoreTab> {
                         color: red ? AppColors.unofficialRed : AppColors.textPrimary),
               ),
               const SizedBox(height: AppSpacing.xs),
-              Text(label.toUpperCase(),
+              Text(answerLabel(label),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.microCaps),
@@ -1064,7 +1073,7 @@ class _ArtworkPickerState extends State<_ArtworkPicker> {
         : (appState.bannerOverride(widget.title.id) ?? widget.title.banner);
     return Scaffold(
       appBar: AppBar(
-          title: Text(widget.poster ? 'Change poster' : 'Change banner')),
+          title: Text(widget.poster ? l10n.changePoster : l10n.changeBanner)),
       body: FutureBuilder<List<String>>(
         future: _future,
         builder: (context, snap) {
@@ -1075,7 +1084,7 @@ class _ArtworkPickerState extends State<_ArtworkPicker> {
           final urls = snap.data!;
           if (urls.isEmpty) {
             return Center(
-              child: Text('No alternate artwork available.',
+              child: Text(l10n.noArtwork,
                   style: AppTextStyles.body),
             );
           }
@@ -1100,7 +1109,7 @@ class _ArtworkPickerState extends State<_ArtworkPicker> {
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                     backgroundColor: AppColors.surfaceElevated,
                     content: Text(
-                        widget.poster ? 'Poster updated' : 'Banner updated',
+                        widget.poster ? l10n.posterUpdated : l10n.bannerUpdated,
                         style: AppTextStyles.body),
                     duration: const Duration(seconds: 1),
                   ));
@@ -1127,7 +1136,7 @@ class _ArtworkPickerState extends State<_ArtworkPicker> {
                               Icon(Icons.star,
                                   color: AppColors.accent, size: 14),
                               const SizedBox(width: 2),
-                              Text('Selected',
+                              Text(l10n.selected,
                                   style: AppTextStyles.microCaps.copyWith(
                                       color: AppColors.textPrimary)),
                             ],

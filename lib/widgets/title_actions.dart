@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme/tokens.dart';
@@ -85,7 +86,7 @@ class _TitleActionsSheet extends StatelessWidget {
                 _tile(
                   context,
                   Icons.check_circle_outline,
-                  'Mark ${ep.code} watched',
+                  l10n.markEpisodeWatched(ep.code),
                   subtitle: ep.title,
                   onTap: () => appState.setWatched(ep.id, true),
                 ),
@@ -94,7 +95,7 @@ class _TitleActionsSheet extends StatelessWidget {
                 _tile(
                   context,
                   Icons.undo,
-                  'Unwatch last episode',
+                  l10n.unwatchLast,
                   onTap: () {
                     final last = appState.watchHistory.firstWhere(
                         (id) => id.startsWith('${title.id}:'),
@@ -106,14 +107,14 @@ class _TitleActionsSheet extends StatelessWidget {
                 _tile(
                   context,
                   Icons.done_all,
-                  'Mark all $total episodes watched',
+                  l10n.markAllWatched(total),
                   onTap: () => appState.setManyWatched(_allEpisodeIds, true),
                 ),
               if (watchedCount > 0)
                 _tile(
                   context,
                   Icons.remove_done,
-                  'Clear watched history for this title',
+                  l10n.clearHistoryOfTitle,
                   onTap: () => appState.setManyWatched(_allEpisodeIds, false),
                 ),
               const Divider(height: 1),
@@ -125,14 +126,14 @@ class _TitleActionsSheet extends StatelessWidget {
               _tile(
                 context,
                 fav ? Icons.favorite : Icons.favorite_border,
-                fav ? 'Remove from favourites' : 'Add to favourites',
+                fav ? l10n.removeFavourite : l10n.addFavourite,
                 iconColor: fav ? AppColors.love : null,
                 onTap: () {
                   final ok = appState.toggleFavorite(title.id);
                   if (!ok) {
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                       content: Text(
-                          'Favourites shelf is full (${AppState.favoriteLimitFree}).'),
+                          l10n.shelfFull(AppState.favoriteLimitFree)),
                     ));
                   }
                 },
@@ -140,7 +141,7 @@ class _TitleActionsSheet extends StatelessWidget {
               _tile(
                 context,
                 Icons.open_in_new,
-                'Open details',
+                l10n.openDetails,
                 onTap: () => context.push(
                     '/${title.kind == MediaKind.movie ? 'movie' : 'series'}/${title.id}'),
               ),
@@ -148,7 +149,7 @@ class _TitleActionsSheet extends StatelessWidget {
                 _tile(
                   context,
                   Icons.delete_outline,
-                  'Remove from my lists',
+                  l10n.removeFromLists,
                   iconColor: AppColors.error,
                   onTap: () => confirmRemoveTitles(host, [title.id]),
                 ),
@@ -185,7 +186,7 @@ class _TitleActionsSheet extends StatelessWidget {
                         .copyWith(color: Theme.of(context).colorScheme.onSurface)),
                 const SizedBox(height: 2),
                 Text(
-                  total > 0 ? '$watched of $total episodes watched' : title.metaLine,
+                  total > 0 ? l10n.episodesWatchedOf(watched, total) : title.metaLine,
                   style: AppTextStyles.subtitle,
                 ),
               ],
@@ -197,11 +198,11 @@ class _TitleActionsSheet extends StatelessWidget {
   }
 
   Widget _statusRow(BuildContext context, TrackStatus? current) {
-    const labels = {
-      TrackStatus.watching: 'Watching',
-      TrackStatus.planToWatch: 'Plan to watch',
-      TrackStatus.completed: 'Completed',
-      TrackStatus.stopped: 'Stopped',
+    final labels = {
+      TrackStatus.watching: l10n.watching,
+      TrackStatus.planToWatch: l10n.planToWatch,
+      TrackStatus.completed: l10n.completed,
+      TrackStatus.stopped: l10n.stopped,
     };
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -209,7 +210,7 @@ class _TitleActionsSheet extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('STATUS', style: AppTextStyles.captionCaps),
+          Text(caps(l10n.status), style: AppTextStyles.captionCaps),
           const SizedBox(height: AppSpacing.sm),
           Wrap(
             spacing: AppSpacing.sm,

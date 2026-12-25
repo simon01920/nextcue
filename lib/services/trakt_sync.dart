@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../l10n/l10n.dart';
 import '../state/app_state.dart';
 import 'rate_limiter.dart';
 import 'trakt_api.dart';
@@ -633,13 +634,13 @@ class TraktSync extends ChangeNotifier implements UserEditSink {
   /// "could not reach"; anything else is logged so it can't hide again.
   static String _describe(Object e, StackTrace st) {
     if (e is TimeoutException || e is http.ClientException) {
-      return 'Could not reach Trakt. Check your connection and try again.';
+      return l10n.traktUnreachable;
     }
     if (e is RateLimitedException) {
-      return 'Too many requests right now. Sync will retry shortly.';
+      return l10n.syncTooMany;
     }
     debugPrint('Trakt sync failed: $e\n$st');
-    return 'Sync hit a problem (${e.runtimeType}). It will retry automatically.';
+    return l10n.syncProblem;
   }
 
   @override

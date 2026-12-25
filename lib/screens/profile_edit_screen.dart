@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../data/countries.dart';
 import '../data/repository.dart';
 import '../models/models.dart';
@@ -19,11 +20,11 @@ import '../widgets/poster.dart';
 import '../widgets/avatar_upload_dialog.dart';
 import '../widgets/profile_avatar.dart';
 
-const _genders = {
-  'female': 'Female',
-  'male': 'Male',
-  'nonbinary': 'Non-binary',
-  'other': 'Other',
+Map<String, String> get _genders => {
+  'female': l10n.female,
+  'male': l10n.male,
+  'nonbinary': l10n.nonBinary,
+  'other': l10n.otherGender,
 };
 
 /// Edits the profile. Every change saves at once (no SAVE step), the
@@ -54,7 +55,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     } on AuthException catch (e) {
       if (mounted) _error(e.message);
     } catch (_) {
-      if (mounted) _error('Something went wrong. Try again.');
+      if (mounted) _error(l10n.errorTryAgain);
     } finally {
       if (mounted) setState(() => _busy = null);
     }
@@ -65,7 +66,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         builder: (d) => AlertDialog(
           content: Text(message),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(d), child: const Text('OK')),
+            TextButton(onPressed: () => Navigator.pop(d), child: Text(l10n.rateOk)),
           ],
         ),
       );
@@ -75,7 +76,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       // Drop, paste or choose, with the progress and verdict in one place.
       final done = await showAvatarUploadDialog(context,
           upload: _sendAvatar, appeal: _profile.appealAvatar);
-      if (done && mounted) _snack('Profile picture updated');
+      if (done && mounted) _snack(l10n.pictureUpdated);
       return;
     }
     final XFile? file;
@@ -83,13 +84,13 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       file = await ImagePicker()
           .pickImage(source: ImageSource.gallery, requestFullMetadata: false);
     } catch (e) {
-      _error('Could not open your photos.');
+      _error(l10n.photosFailed);
       return;
     }
     if (file == null || !mounted) return;
     final bytes = await file.readAsBytes();
     ProfileException? refused;
-    await _save('Checking your picture…', () async {
+    await _save(l10n.checkingPicture, () async {
       try {
         await _sendAvatar(bytes);
       } on ProfileException catch (e) {
@@ -100,7 +101,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     if (!mounted) return;
     final r = refused;
     if (r == null) {
-      _snack('Profile picture updated');
+      _snack(l10n.pictureUpdated);
     } else {
       await _refused(r);
     }
@@ -111,19 +112,19 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     final appeal = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
-        title: const Text('Picture not accepted'),
-        content: Text('${e.message}\n\n$avatarRefusedNotice'),
+        title: Text(l10n.pictureRefused),
+        content: Text('${e.message}\n\n${l10n.pictureRefusedNotice}'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('OK')),
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(l10n.rateOk)),
           TextButton(
               onPressed: () => Navigator.pop(d, true),
-              child: const Text('ASK FOR A MANUAL REVIEW')),
+              child: Text(caps(l10n.askForReview))),
         ],
       ),
     );
     if (appeal == true && mounted) {
-      await _save('Sending for review…', () => _profile.appealAvatar(e.appealToken!),
-          done: 'Sent for review');
+      await _save(l10n.sendingForReview, () => _profile.appealAvatar(e.appealToken!),
+          done: l10n.sentForReview);
     }
   }
 
@@ -133,7 +134,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     try {
       enc = await encodeAvatar(bytes);
     } catch (_) {
-      throw ProfileException('That file isn’t a picture we can read.');
+      throw ProfileException(l10n.pictureUnreadable);
     }
     await _profile.uploadAvatar(enc.bytes, enc.contentType);
   }
@@ -143,7 +144,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     final name = await showDialog<String>(
       context: context,
       builder: (d) => AlertDialog(
-        title: const Text('Display name'),
+        title: Text(l10n.displayName),
         content: TextField(
           controller: c,
           autofocus: true,
@@ -152,14 +153,14 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
           onSubmitted: (v) => Navigator.pop(d, v),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(d), child: const Text('CANCEL')),
-          TextButton(onPressed: () => Navigator.pop(d, c.text), child: const Text('SAVE')),
+          TextButton(onPressed: () => Navigator.pop(d), child: Text(caps(l10n.cancel))),
+          TextButton(onPressed: () => Navigator.pop(d, c.text), child: Text(caps(l10n.save))),
         ],
       ),
     );
     if (name == null || name.trim() == current || !mounted) return;
     final auth = context.read<AuthController>();
-    await _save('Saving…', () => auth.updateDisplayName(name));
+    await _save(l10n.saving, () => auth.updateDisplayName(name));
   }
 
   Future<void> _editBirthYear(int? current) async {
@@ -167,7 +168,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     final year = await showDialog<int>(
       context: context,
       builder: (d) => AlertDialog(
-        title: const Text('Birth year'),
+        title: Text(l10n.birthYear),
         content: SizedBox(
           width: 300,
           height: 320,
@@ -181,7 +182,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       ),
     );
     if (year == null || year == current) return;
-    await _save('Saving…', () => _profile.update({'birthYear': year}));
+    await _save(l10n.saving, () => _profile.update({'birthYear': year}));
   }
 
   Future<void> _editGender(String? current) async {
@@ -190,7 +191,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       backgroundColor: AppColors.surfaceElevated,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          for (final e in [..._genders.entries, const MapEntry('', 'Prefer not to say')])
+          for (final e in [..._genders.entries, MapEntry('', l10n.preferNotToSay)])
             ListTile(
               title: Text(e.value, style: AppTextStyles.body),
               trailing: (current ?? '') == e.key
@@ -202,7 +203,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       ),
     );
     if (picked == null || picked == (current ?? '')) return;
-    await _save('Saving…',
+    await _save(l10n.saving,
         () => _profile.update({'gender': picked.isEmpty ? null : picked}));
   }
 
@@ -210,7 +211,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     final code = await Navigator.of(context).push<String>(
         MaterialPageRoute(builder: (_) => _CountryPicker(current: current)));
     if (code == null || code == current) return;
-    await _save('Saving…', () => _profile.update({'country': code}));
+    await _save(l10n.saving, () => _profile.update({'country': code}));
   }
 
   Future<void> _editCover() async {
@@ -218,11 +219,11 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         MaterialPageRoute(builder: (_) => const _CoverTitlePicker()));
     if (pick == null) return;
     await _save(
-        'Saving…',
+        l10n.saving,
         () => _profile.update({
               'cover': {'titleId': pick.$1, 'url': pick.$2}
             }),
-        done: 'Cover updated');
+        done: l10n.coverUpdated);
   }
 
   @override
@@ -234,7 +235,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     final demo = account?.email == demoEmail;
 
     Widget clear(VoidCallback onTap) => IconButton(
-        tooltip: 'Remove',
+        tooltip: l10n.remove,
         icon: Icon(Icons.cancel, color: AppColors.textMuted),
         onPressed: demo ? null : onTap);
 
@@ -245,7 +246,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
           leading: leading,
           contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
           title: Text(label, style: AppTextStyles.body),
-          subtitle: Text(value ?? hint ?? 'Not set',
+          subtitle: Text(value ?? hint ?? l10n.notSet,
               style: value == null
                   ? AppTextStyles.subtitle
                   : AppTextStyles.linkText),
@@ -256,10 +257,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-            tooltip: 'Close',
+            tooltip: l10n.close,
             icon: const Icon(Icons.close),
             onPressed: () => context.pop()),
-        title: const Text('Edit profile'),
+        title: Text(l10n.editProfile),
       ),
       body: Stack(children: [
         ListView(children: [
@@ -282,7 +283,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                 bottom: AppSpacing.md,
                 child: Semantics(
                   button: true,
-                  label: 'Change profile picture',
+                  label: l10n.changePicture,
                   child: GestureDetector(
                     onTap: demo ? null : _pickAvatar,
                     child: Stack(clipBehavior: Clip.none, children: [
@@ -306,28 +307,26 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
           if (demo)
             Padding(
               padding: const EdgeInsets.all(AppSpacing.md),
-              child: Text('The demo profile can’t be edited. Create a free '
-                  'account to set your own picture and cover.',
+              child: Text('${l10n.demoReadOnly} ${l10n.demoReadOnlyHint}',
                   style: AppTextStyles.subtitle),
             ),
-          row('Profile photo',
-              info.avatarUrl == null ? null : 'Your photo',
+          row(l10n.profilePhoto,
+              info.avatarUrl == null ? null : l10n.yourPhoto,
               hint: kIsWeb
-                  ? 'Choose a file, drag one in or paste it (Ctrl+V)'
-                  : 'Choose from your photos',
+                  ? l10n.photoHintWeb
+                  : l10n.photoHintPhone,
               onTap: _pickAvatar,
               trailing: info.avatarUrl == null
                   ? null
-                  : clear(() => _save('Removing…', _profile.removeAvatar))),
+                  : clear(() => _save(l10n.removing, _profile.removeAvatar))),
           Padding(
             padding: const EdgeInsets.fromLTRB(
                 AppSpacing.md, 0, AppSpacing.md, AppSpacing.sm),
             child: Text(
                 switch (info.appeal) {
-                  'pending' => 'Your last picture is waiting for a manual review.',
-                  'rejected' => 'Your appealed picture was reviewed and not approved.',
-                  _ => 'Pictures are checked automatically before they appear. '
-                      'Nudity, gore and extremist symbols aren’t allowed.',
+                  'pending' => l10n.reviewPending,
+                  'rejected' => l10n.reviewRejected,
+                  _ => '${l10n.pictureRules} ${l10n.pictureChecked}',
                 },
                 style: AppTextStyles.subtitle.copyWith(
                     fontSize: 12,
@@ -339,38 +338,38 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                 leading: const Icon(Icons.fact_check_outlined),
                 onTap: () => context.push('/admin/reviews')),
           const Divider(),
-          row('Cover photo',
-              info.coverUrl == null ? null : 'Artwork from one of your titles',
-              hint: 'Pick artwork from your shows and movies',
+          row(l10n.coverPhoto,
+              info.coverUrl == null ? null : l10n.coverSet,
+              hint: l10n.coverHint,
               onTap: _editCover,
               trailing: info.coverUrl == null
                   ? null
-                  : clear(() => _save('Removing…',
+                  : clear(() => _save(l10n.removing,
                       () => _profile.update({'cover': null})))),
           const Divider(),
-          row('Display name', name, onTap: () => _editName(name)),
+          row(l10n.displayName, name, onTap: () => _editName(name)),
           const SizedBox(height: AppSpacing.lg),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            child: Text('Personal information',
+            child: Text(l10n.personalInfo,
                 style: AppTextStyles.sectionHeader.copyWith(fontSize: 18)),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(
                 AppSpacing.md, AppSpacing.xs, AppSpacing.md, 0),
-            child: Text('Only you see these.',
+            child: Text(l10n.onlyYouSee,
                 style: AppTextStyles.subtitle.copyWith(fontSize: 12)),
           ),
-          row('Birth year', info.birthYear?.toString(),
+          row(l10n.birthYear, info.birthYear?.toString(),
               onTap: () => _editBirthYear(info.birthYear),
               trailing: info.birthYear == null
                   ? null
                   : clear(() => _save(
-                      'Saving…', () => _profile.update({'birthYear': null})))),
-          row('Gender', _genders[info.gender],
+                      l10n.saving, () => _profile.update({'birthYear': null})))),
+          row(l10n.gender, _genders[info.gender],
               onTap: () => _editGender(info.gender)),
           row(
-              'Country',
+              l10n.country,
               info.country == null
                   ? null
                   : '${flagOf(info.country!)}  ${countries[info.country] ?? info.country}',
@@ -378,7 +377,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               trailing: info.country == null
                   ? null
                   : clear(() => _save(
-                      'Saving…', () => _profile.update({'country': null})))),
+                      l10n.saving, () => _profile.update({'country': null})))),
           const SizedBox(height: AppSpacing.xl),
         ]),
         if (_busy != null)
@@ -415,14 +414,14 @@ class _CountryPickerState extends State<_CountryPicker> {
         .toList()
       ..sort((a, b) => a.value.compareTo(b.value));
     return Scaffold(
-      appBar: AppBar(title: const Text('Country')),
+      appBar: AppBar(title: Text(l10n.country)),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.all(AppSpacing.md),
           child: TextField(
             autofocus: true,
-            decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search), hintText: 'Search countries'),
+            decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search), hintText: l10n.searchCountries),
             onChanged: (v) => setState(() => _q = v),
           ),
         ),
@@ -457,13 +456,12 @@ class _CoverTitlePicker extends StatelessWidget {
         .where((i) => RegExp(r'^(series|movie)-\d+$').hasMatch(i))
         .toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('Choose a title')),
+      appBar: AppBar(title: Text(l10n.chooseTitle)),
       body: ids.isEmpty
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(AppSpacing.xl),
-                child: Text('Add shows or movies first: covers come from '
-                    'their artwork.',
+                child: Text(l10n.coverNeedsTitles,
                     textAlign: TextAlign.center, style: AppTextStyles.subtitle),
               ),
             )
@@ -481,8 +479,8 @@ class _CoverTitlePicker extends StatelessWidget {
                         t == null
                             ? ''
                             : t.kind == MediaKind.movie
-                                ? 'Movie'
-                                : 'Show',
+                                ? l10n.movie
+                                : l10n.show,
                         style: AppTextStyles.subtitle),
                     trailing: Icon(Icons.chevron_right, color: AppColors.textMuted),
                     onTap: t == null
@@ -524,7 +522,7 @@ class _CoverArtPicker extends StatelessWidget {
               .toList();
           if (urls.isEmpty) {
             return Center(
-                child: Text('TVDB has no artwork for this title yet.',
+                child: Text(l10n.noTvdbArtwork,
                     style: AppTextStyles.subtitle));
           }
           return GridView.builder(
@@ -538,7 +536,7 @@ class _CoverArtPicker extends StatelessWidget {
             itemCount: urls.length,
             itemBuilder: (c, i) => Semantics(
               button: true,
-              label: 'Artwork ${i + 1}',
+              label: l10n.artworkN(i + 1),
               child: GestureDetector(
                 onTap: () => Navigator.pop(context, urls[i]),
                 child: Poster(imageAsset: urls[i], radius: AppRadius.md),

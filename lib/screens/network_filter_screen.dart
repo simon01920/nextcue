@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../data/repository.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
@@ -26,16 +27,16 @@ class _NetworkFilterScreenState extends State<NetworkFilterScreen> {
     final state = context.watch<AppState>();
     return Scaffold(
       appBar: AppBar(
-        title: const Row(mainAxisSize: MainAxisSize.min, children: [
-          Text('Filter networks'),
-          SizedBox(width: AppSpacing.sm),
-          BetaBadge(),
+        title: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text(l10n.filterNetworks),
+          const SizedBox(width: AppSpacing.sm),
+          const BetaBadge(),
         ]),
         actions: [
           if (state.hiddenNetworks.isNotEmpty)
             TextButton(
                 onPressed: state.showAllNetworks,
-                child: const Text('Show all')),
+                child: Text(l10n.showAll)),
         ],
       ),
       body: ContentColumn(
@@ -62,8 +63,7 @@ class _NetworkFilterScreenState extends State<NetworkFilterScreen> {
               return Padding(
                 padding: const EdgeInsets.all(AppSpacing.xl),
                 child: Text(
-                    'No networks yet. Track some shows and their networks '
-                    'appear here.',
+                    l10n.noNetworks,
                     textAlign: TextAlign.center,
                     style: AppTextStyles.subtitle),
               );
@@ -72,8 +72,7 @@ class _NetworkFilterScreenState extends State<NetworkFilterScreen> {
               padding: const EdgeInsets.all(AppSpacing.md),
               children: [
                 Text(
-                    'Switch off a network to hide its episodes from '
-                    'Upcoming.',
+                    l10n.networksHint,
                     style: AppTextStyles.subtitle),
                 const SizedBox(height: AppSpacing.sm),
                 for (final n in names)
@@ -82,8 +81,8 @@ class _NetworkFilterScreenState extends State<NetworkFilterScreen> {
                     title: Text(n, style: AppTextStyles.body),
                     subtitle: Text(
                         counts[n] == 0
-                            ? 'Nothing upcoming'
-                            : '${counts[n]} upcoming episode${counts[n] == 1 ? '' : 's'}',
+                            ? l10n.networkNothing
+                            : l10n.upcomingEpisodes(counts[n]!),
                         style: AppTextStyles.subtitle),
                     value: !state.hiddenNetworks.contains(n),
                     onChanged: (_) {

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'package:http/http.dart' as http;
 
+import '../l10n/l10n.dart';
 import 'api_cache.dart';
 import 'rate_limiter.dart';
 
@@ -20,8 +21,7 @@ class TraktException implements Exception {
 /// size, …). Retrying can't help; the UI shows the limit instead.
 class TraktLimitException extends TraktException {
   TraktLimitException()
-      : super(420, 'Your Trakt account has reached its limit for this. '
-            'Trakt VIP raises it.');
+      : super(420, l10n.traktAccountLimit);
 }
 
 /// A current access token, or null when Trakt isn't connected. [refresh]
@@ -30,7 +30,7 @@ class TraktLimitException extends TraktException {
 /// allows; the user must disconnect one or get Trakt VIP.
 class TraktAppLimitException extends TraktException {
   TraktAppLimitException()
-      : super(420, 'Your Trakt account has reached its limit of connected apps.');
+      : super(420, l10n.traktAppsLimit);
 }
 
 typedef TraktTokenSource = Future<String?> Function({bool refresh});
@@ -99,7 +99,7 @@ class TraktApi {
   /// POST [body] to [path] as the signed-in user.
   Future<dynamic> post(String path, Object body) async {
     final text =
-        await _send('POST', Uri.parse('$base$path'), body, true, writes);
+        await _send(caps(l10n.post), Uri.parse('$base$path'), body, true, writes);
     return text.isEmpty ? null : jsonDecode(text);
   }
 
@@ -110,11 +110,11 @@ class TraktApi {
   Future<String> _send(String method, Uri uri, Object? body, bool signedIn,
           RateLimiter limiter) =>
       limiter.run(() async {
-        if (!isConfigured) throw TraktException(0, 'Trakt is not set up.');
+        if (!isConfigured) throw TraktException(0, l10n.traktNotSetUp);
         String? bearer;
         if (signedIn) {
           bearer = await token?.call();
-          if (bearer == null) throw TraktException(401, 'Connect Trakt first.');
+          if (bearer == null) throw TraktException(401, l10n.traktConnectFirst);
         }
         Future<http.Response> call() {
           final req = http.Request(method, uri)
@@ -138,7 +138,7 @@ class TraktApi {
         if (res.statusCode == 401 && signedIn) {
           // The server may have refreshed it since; ask once more.
           bearer = await token?.call(refresh: true);
-          if (bearer == null) throw TraktException(401, 'Connect Trakt first.');
+          if (bearer == null) throw TraktException(401, l10n.traktConnectFirst);
           res = await call();
         }
         final s = res.statusCode;
@@ -146,11 +146,11 @@ class TraktApi {
         if (s == 420) throw TraktLimitException();
         if (s == 429) {
           limiter.cooldown(retryAfter(res.headers));
-          throw TraktException(429, 'Trakt is busy. Try again in a moment.');
+          throw TraktException(429, l10n.traktBusy);
         }
         if (s == 401) {
-          throw TraktException(401, 'Trakt sign-in expired. Connect again.');
+          throw TraktException(401, l10n.traktExpired);
         }
-        throw TraktException(s, 'Trakt answered HTTP $s.');
+        throw TraktException(s, l10n.traktHttp(s));
       });
 }

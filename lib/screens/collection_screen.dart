@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../shelf/shelf_layout.dart';
 import '../shelf/shelf_view.dart';
 import '../shelf/tape_catalog.dart';
@@ -16,11 +17,11 @@ class CollectionScreen extends StatelessWidget {
   const CollectionScreen({super.key});
 
   /// Section order and rail-card names.
-  static const List<(CollectionGroup, String)> _order = [
-    (CollectionGroup.watching, 'WATCHING'),
-    (CollectionGroup.notStarted, 'NOT STARTED'),
-    (CollectionGroup.completed, 'COMPLETED'),
-    (CollectionGroup.stopped, 'STOPPED'),
+  static List<(CollectionGroup, String)> get _order => [
+    (CollectionGroup.watching, caps(l10n.watching)),
+    (CollectionGroup.notStarted, caps(l10n.notStarted)),
+    (CollectionGroup.completed, caps(l10n.completed)),
+    (CollectionGroup.stopped, caps(l10n.stopped)),
   ];
 
   /// Groups [AppState.trackedIds] into shelf sections. Within a section,
@@ -65,9 +66,9 @@ class CollectionScreen extends StatelessWidget {
     return Scaffold(
       key: const Key('collectionScreen'),
       appBar: AppBar(
-        title: Text('Collection', style: AppTextStyles.rowTitle),
+        title: Text(l10n.collection, style: AppTextStyles.rowTitle),
         leading: IconButton(
-          tooltip: 'Back',
+          tooltip: l10n.back,
           icon: const Icon(Icons.arrow_back),
           onPressed: () =>
               context.canPop() ? context.pop() : context.go('/profile'),
@@ -75,9 +76,9 @@ class CollectionScreen extends StatelessWidget {
       ),
       body: total == 0
           ? EmptyState(
-              title: 'No tapes yet',
-              subtitle: 'Track shows and movies to fill your shelves.',
-              ctaLabel: 'EXPLORE',
+              title: l10n.noTapes,
+              subtitle: l10n.noTapesHint,
+              ctaLabel: caps(l10n.explore),
               onCta: () => context.go('/explore/discover'),
             )
           : CustomScrollView(
@@ -87,8 +88,11 @@ class CollectionScreen extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(AppSpacing.md,
                         AppSpacing.sm, AppSpacing.md, AppSpacing.md),
                     child: Text(
-                      '$total ${total == 1 ? 'tape' : 'tapes'} · '
-                      '${[for (final s in sections) '${s.tapes.length} ${s.label.toLowerCase()}'].join(' · ')}',
+                      [
+                        l10n.tapesCount(total),
+                        for (final s in sections)
+                          '${s.tapes.length} ${uncaps(s.label)}',
+                      ].join(' · '),
                       style: AppTextStyles.subtitle,
                     ),
                   ),

@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/l10n.dart';
 import '../data/onboarding_art.dart';
 import '../theme/tokens.dart';
 import '../widgets/brand.dart';
@@ -23,37 +24,33 @@ class _Page {
   final String headline;
   final String accent;
   final String body;
-  const _Page(this.headline, this.accent, this.body);
+  _Page(this.headline, this.accent, this.body);
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
   final _controller = PageController();
   int _index = 0;
 
-  static const _pages = [
+  static List<_Page> get _pages => [
     _Page(
-      'Track Smarter.',
-      "Cue What's Next.",
-      'NextCue is your home base for TV shows and movies. Always know '
-          'exactly which episode is up next.',
+      l10n.introTitle1a,
+      l10n.introTitle1b,
+      l10n.introBody1,
     ),
     _Page(
-      'Swipe. Watched.',
-      'Done.',
-      'One swipe marks an episode watched, one swipe back undoes it. '
-          'Keeping up has never been this fast.',
+      l10n.introTitle2a,
+      l10n.introTitle2b,
+      l10n.introBody2,
     ),
     _Page(
-      "Can't Pick?",
-      'Spin for It.',
-      'Let the Decide wheel — or a coin flip — choose tonight\'s watch '
-          'from your list, so you spend the evening watching, not browsing.',
+      l10n.introTitle3a,
+      l10n.introTitle3b,
+      l10n.introBody3,
     ),
     _Page(
-      'Your Shelf.',
-      'Your Stats.',
-      'Finished titles line up on a collector\'s DVD shelf, and every '
-          'episode you watch builds your personal stats and charts.',
+      l10n.introTitle4a,
+      l10n.introTitle4b,
+      l10n.introBody4,
     ),
   ];
 
@@ -157,7 +154,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 vertical: AppSpacing.lg),
                             shape: const StadiumBorder(),
                           ),
-                          child: Text('Continue',
+                          child: Text(l10n.introContinue,
                               style: AppTextStyles.rowTitleList),
                         ),
                       ),
@@ -171,7 +168,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 vertical: AppSpacing.lg),
                             shape: const StadiumBorder(),
                           ),
-                          child: Text('Join',
+                          child: Text(l10n.introJoin,
                               style: AppTextStyles.rowTitleList),
                         ),
                       ),
@@ -181,17 +178,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   Center(
                     child: Text.rich(
                       TextSpan(
-                        text: 'By continuing, you agree to our ',
+                        // The two names stand out, wherever the language
+                        // puts them.
                         children: [
-                          TextSpan(
-                              text: 'Terms',
-                              style:
-                                  TextStyle(color: AppColors.accentAlt)),
-                          const TextSpan(text: ' and '),
-                          TextSpan(
-                              text: 'Privacy Policy',
-                              style:
-                                  TextStyle(color: AppColors.accentAlt)),
+                          for (final (i, part)
+                              in l10n.introLegal('|', '|').split('|').indexed) ...[
+                            TextSpan(text: part),
+                            if (i < 2)
+                              TextSpan(
+                                  text: i == 0
+                                      ? l10n.introTerms
+                                      : l10n.introPrivacy,
+                                  style: TextStyle(
+                                      color: AppColors.accentAlt)),
+                          ],
                         ],
                       ),
                       style: AppTextStyles.subtitle,
