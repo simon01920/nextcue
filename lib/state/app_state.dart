@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -94,32 +95,32 @@ class AppState extends ChangeNotifier {
     // Writes still queued for the previous account must land under *its*
     // namespace before the uid changes.
     await _flush();
-    await _flushCloud();
+    await _syncCloud();
+    _cloudTimer?.cancel();
     _uid = uid;
     _prefs ??= await SharedPreferences.getInstance();
     final p = _prefs!;
     _loadFromPrefs(p);
+    _loadBase(p);
+    _cloudReady = cloud == null;
+    // A new account: screens memoize on [revision], so it must move or they
+    // keep showing the previous account's lists.
+    revision++;
     notifyListeners();
 
     // Local data paints first; the cloud copy is merged when it arrives so
     // startup never waits on the network.
-    _cloudReady = cloud == null;
-    if (cloud != null) {
-      unawaited(_pullCloud(uid).whenComplete(() {
-        if (uid != _uid) return;
-        _cloudReady = true;
-        notifyListeners();
-      }));
-    }
+    _pullRetry?.cancel(); // a retry for the previous account
+    unawaited(_syncCloud());
   }
 
   void _loadFromPrefs(SharedPreferences p) {
-    _watchedEpisodes
-      ..clear()
-      ..addAll(p.getStringList(_k('watched')) ?? const []);
-    _favorites
-      ..clear()
-      ..addAll(p.getStringList(_k('favorites')) ?? const []);
+    _loadFrom((key) => switch (key) {
+          'watched' || 'favorites' => p.getStringList(_k(key)),
+          'themeMode' => p.getInt(_k(key)),
+          _ => p.getString(_k(key)),
+        });
+    // Kept on this device only, so a cloud merge ([_loadFrom]) leaves them be.
     _services
       ..clear()
       ..addAll(p.getStringList(_k('services')) ?? const []);
@@ -132,8 +133,21 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       _taste = const {};
     }
-    final (ratings, migrated) = migrateRatings(
-        jsonDecode(p.getString(_k('ratings')) ?? '{}') as Map<String, dynamic>);
+  }
+
+  /// Loads every synced field ([persistedKeys]) from [read] (a key's value in
+  /// its stored form: a string list, a JSON string, or the theme index).
+  void _loadFrom(Object? Function(String key) read) {
+    List<String> list(String k) => (read(k) as List?)?.cast<String>() ?? const [];
+    Map<String, dynamic> map(String k) =>
+        jsonDecode(read(k) as String? ?? '{}') as Map<String, dynamic>;
+    _watchedEpisodes
+      ..clear()
+      ..addAll(list('watched'));
+    _favorites
+      ..clear()
+      ..addAll(list('favorites'));
+    final (ratings, migrated) = migrateRatings(map('ratings'));
     _episodeRatings
       ..clear()
       ..addAll(ratings);
@@ -146,29 +160,19 @@ class AppState extends ChangeNotifier {
     }
     _reactions
       ..clear()
-      ..addAll((jsonDecode(p.getString(_k('reactions')) ?? '{}')
-              as Map<String, dynamic>)
-          .map((k, v) => MapEntry(k, v as String)));
+      ..addAll(map('reactions').map((k, v) => MapEntry(k, v as String)));
     _devices
       ..clear()
-      ..addAll((jsonDecode(p.getString(_k('devices')) ?? '{}')
-              as Map<String, dynamic>)
-          .map((k, v) => MapEntry(k, v as String)));
+      ..addAll(map('devices').map((k, v) => MapEntry(k, v as String)));
     _favChars
       ..clear()
-      ..addAll((jsonDecode(p.getString(_k('favChars')) ?? '{}')
-              as Map<String, dynamic>)
-          .map((k, v) => MapEntry(k, v as String)));
+      ..addAll(map('favChars').map((k, v) => MapEntry(k, v as String)));
     _lastWatchedAt
       ..clear()
-      ..addAll((jsonDecode(p.getString(_k('lastWatched')) ?? '{}')
-              as Map<String, dynamic>)
-          .map((k, v) => MapEntry(k, v as int)));
+      ..addAll(map('lastWatched').map((k, v) => MapEntry(k, v as int)));
     _watchedAt
       ..clear()
-      ..addAll((jsonDecode(p.getString(_k('watchedAt')) ?? '{}')
-              as Map<String, dynamic>)
-          .map((k, v) => MapEntry(k, v as int)));
+      ..addAll(map('watchedAt').map((k, v) => MapEntry(k, v as int)));
     _watchedPerTitle.clear();
     for (final id in _watchedEpisodes) {
       _bumpTitleCount(id, 1);
@@ -177,22 +181,17 @@ class AppState extends ChangeNotifier {
     // history ordering survives a restart.
     _lastStampMs = _watchedAt.values.fold<int>(0, (a, b) => a > b ? a : b);
     _statuses.clear();
-    (jsonDecode(p.getString(_k('statuses')) ?? '{}') as Map<String, dynamic>)
-        .forEach((k, v) {
+    map('statuses').forEach((k, v) {
       final st = trackStatusFrom(v as String?);
       if (st != null) _statuses[k] = st;
     });
     _posterOverride
       ..clear()
-      ..addAll((jsonDecode(p.getString(_k('posters')) ?? '{}')
-              as Map<String, dynamic>)
-          .map((k, v) => MapEntry(k, v as String)));
+      ..addAll(map('posters').map((k, v) => MapEntry(k, v as String)));
     _bannerOverride
       ..clear()
-      ..addAll((jsonDecode(p.getString(_k('banners')) ?? '{}')
-              as Map<String, dynamic>)
-          .map((k, v) => MapEntry(k, v as String)));
-    final mode = p.getInt(_k('themeMode')) ?? ThemeMode.dark.index;
+      ..addAll(map('banners').map((k, v) => MapEntry(k, v as String)));
+    final mode = read('themeMode') as int? ?? ThemeMode.dark.index;
     _themeMode = ThemeMode.values[mode.clamp(0, ThemeMode.values.length - 1)];
   }
 
@@ -214,8 +213,29 @@ class AppState extends ChangeNotifier {
     'themeMode',
   ];
 
-  final Set<String> _cloudDirty = {};
   Timer? _cloudTimer;
+  Timer? _pullRetry;
+
+  /// Per key, the value this device and the cloud last agreed on. A sync
+  /// applies only this device's changes since then on top of the cloud's
+  /// current copy (a three-way merge), so edits made on another device in
+  /// the meantime survive, and so do edits made offline in an earlier
+  /// session (it is persisted). Absent = never synced on this device.
+  final Map<String, Object> _base = {};
+
+  String _baseKey(String key) => _k('cloudBase.$key');
+
+  void _loadBase(SharedPreferences p) {
+    _base.clear();
+    for (final key in persistedKeys) {
+      final raw = p.getString(_baseKey(key));
+      if (raw == null) continue;
+      try {
+        final v = decodeSynced(key, jsonDecode(raw));
+        if (v != null) _base[key] = v;
+      } catch (_) {}
+    }
+  }
 
   /// The persisted value for [key], in the shape stored on disk.
   Object _rawValue(String key) => switch (key) {
@@ -225,75 +245,195 @@ class AppState extends ChangeNotifier {
         _ => _encode(key),
       };
 
-  Future<void> _pullCloud(String uid) async {
-    final remote = await cloud!.load(uid);
-    final p = _prefs;
-    if (p == null || uid != _uid) return; // account changed meanwhile
-    if (remote == null) {
-      // First sign-in for this account (or offline): upload what this
-      // device has so the next device starts from it.
-      _cloudDirty.addAll(persistedKeys);
-      _scheduleCloud();
-      return;
-    }
-    // Remote wins, except for keys edited on this device since binding;
-    // those are still queued for upload and stay as they are.
-    var changed = false;
-    for (final key in persistedKeys) {
-      if (_cloudDirty.contains(key) || _dirty.contains(key)) continue;
-      final v = remote[key];
-      try {
-        if (v is List) {
-          await p.setStringList(_k(key), v.map((e) => '$e').toList());
-        } else if (v is int) {
-          await p.setInt(_k(key), v);
-        } else if (v is String) {
-          jsonDecode(v); // reject a corrupt field rather than load it
-          await p.setString(_k(key), v);
-        } else {
-          continue;
-        }
-        changed = true;
-      } catch (_) {
-        // Skip a malformed field; the local value stays.
+  /// [raw] (a stored or cloud value) as a comparable value: a Set of ids for
+  /// the lists, a Map for the JSON maps (ratings on the 1-10 scale), an int
+  /// for the theme. Null when it is missing or malformed.
+  static Object? decodeSynced(String key, Object? raw) {
+    try {
+      if (raw == null) return null;
+      if (key == 'watched' || key == 'favorites') {
+        return raw is List ? {for (final e in raw) '$e'} : null;
       }
+      if (key == 'themeMode') return raw is int ? raw : null;
+      final m = raw is String ? jsonDecode(raw) : raw;
+      if (m is! Map) return null;
+      final map = Map<String, Object?>.from(m);
+      return key == 'ratings'
+          ? Map<String, Object?>.from(migrateRatings(map).$1)
+          : map;
+    } catch (_) {
+      return null;
     }
-    if (!changed || uid != _uid) return;
-    _loadFromPrefs(p);
-    revision++;
-    notifyListeners();
+  }
+
+  /// A decoded value back in the stored / cloud form.
+  static Object encodeSynced(String key, Object v) => switch (v) {
+        Set<String>() => v.toList(),
+        Map() => jsonEncode(key == 'ratings' ? {...v, ratingScaleKey: 10} : v),
+        _ => v,
+      };
+
+  /// Three-way merge of one key: this device's changes since [base] applied
+  /// on top of [remote]. With no base (never synced here) nothing is
+  /// treated as removed: entries are united and the cloud wins conflicts.
+  static Object merge3(Object? base, Object local, Object? remote) {
+    if (local is Set<String>) {
+      final r = remote as Set<String>? ?? const <String>{};
+      final b = base as Set<String>? ?? const <String>{};
+      return {...r.difference(b.difference(local)), ...local.difference(b)};
+    }
+    if (local is Map) {
+      final r = Map<String, Object?>.of(remote as Map<String, Object?>? ?? const {});
+      if (base is! Map) {
+        for (final e in local.entries) {
+          r.putIfAbsent(e.key as String, () => e.value);
+        }
+        return r;
+      }
+      for (final k in {...base.keys, ...local.keys}) {
+        if (local[k] == base[k] && local.containsKey(k) == base.containsKey(k)) {
+          continue; // not changed on this device
+        }
+        local.containsKey(k) ? r[k as String] = local[k] : r.remove(k);
+      }
+      return r;
+    }
+    if (base == null) return remote ?? local;
+    return local != base ? local : (remote ?? local);
+  }
+
+  static bool _same(Object? a, Object? b) {
+    if (a is Set && b is Set) return a.length == b.length && a.containsAll(b);
+    if (a is Map && b is Map) {
+      return a.length == b.length &&
+          a.entries.every((e) => b.containsKey(e.key) && b[e.key] == e.value);
+    }
+    return a == b;
   }
 
   void _scheduleCloud() {
     if (cloud == null) return;
     _cloudTimer?.cancel();
-    _cloudTimer = Timer(cloudDebounce, () => unawaited(_flushCloud()));
+    _cloudTimer = Timer(cloudDebounce, () => unawaited(_syncCloud()));
   }
 
-  Future<void> _flushCloud() async {
+  Future<void>? _syncing;
+  bool _syncAgain = false;
+
+  /// Merges with the cloud copy (see [_base]): uploads this device's
+  /// changes, takes in other devices'. One at a time; a call during a sync
+  /// runs another round after it.
+  Future<void> _syncCloud([int attempt = 0]) {
+    if (cloud == null || _uid == 'anon') return Future.value();
+    final running = _syncing;
+    if (running != null) {
+      _syncAgain = true;
+      return running;
+    }
+    return _syncing = () async {
+      try {
+        do {
+          _syncAgain = false;
+          await _syncOnce(attempt);
+        } while (_syncAgain);
+      } finally {
+        _syncing = null;
+      }
+    }();
+  }
+
+  Future<void> _syncOnce(int attempt) async {
+    final c = cloud!;
+    final uid = _uid;
+    if (_prefs == null || uid == 'anon') return;
     _cloudTimer?.cancel();
     _cloudTimer = null;
-    final c = cloud;
-    if (c == null || _cloudDirty.isEmpty || _uid == 'anon') return;
-    final payload = {for (final k in _cloudDirty) k: _rawValue(k)};
-    _cloudDirty.clear();
+    final Map<String, Object?>? remote;
     try {
-      await c.save(_uid, payload);
+      remote = await c.load(uid);
     } catch (_) {
-      // Firestore queues offline writes itself; anything else is retried
-      // with the next edit.
-      _cloudDirty.addAll(payload.keys);
+      // Couldn't tell what the cloud has: try again later rather than
+      // assume it's empty (that would overwrite it with this device's data).
+      _retryLater(uid, attempt);
+      return;
     }
+    if (uid != _uid) return;
+    final rev = revision;
+    final writes = <String, Object?>{};
+    final merged = <String, Object>{};
+    final toLocal = <String, Object>{};
+    for (final key in persistedKeys) {
+      final local = decodeSynced(key, _rawValue(key))!;
+      final rem = remote == null ? null : decodeSynced(key, remote[key]);
+      // No cloud document yet (first sign-in): this device's data is it.
+      final m = remote == null ? local : merge3(_base[key], local, rem);
+      merged[key] = m;
+      if (rem == null || !_same(m, rem)) writes[key] = encodeSynced(key, m);
+      if (!_same(m, local)) toLocal[key] = m;
+    }
+    if (writes.isNotEmpty) {
+      try {
+        await c.save(uid, writes);
+      } catch (_) {
+        _retryLater(uid, attempt);
+        return;
+      }
+    }
+    if (uid != _uid) return;
+    if (revision != rev) {
+      // Edited while this round was out: merge again before applying, or
+      // the edit and the merged-in changes would overwrite each other.
+      _syncAgain = true;
+      return;
+    }
+    final firstMerge = !_cloudReady;
+    _cloudReady = true;
+    if (toLocal.isNotEmpty) {
+      _loadFrom((k) {
+        final v = toLocal[k];
+        return v == null ? _rawValue(k) : encodeSynced(k, v);
+      });
+      _dirty.addAll(toLocal.keys);
+      _scheduleSave();
+      revision++;
+      notifyListeners();
+    } else if (firstMerge) {
+      notifyListeners();
+    }
+    final p = _prefs!;
+    for (final e in merged.entries) {
+      _base[e.key] = e.value;
+      final v = encodeSynced(e.key, e.value);
+      unawaited(p.setString(_baseKey(e.key), v is String ? v : jsonEncode(v)));
+    }
+  }
+
+  void _retryLater(String uid, int attempt) {
+    final wait = Duration(seconds: 15 << attempt.clamp(0, 5)); // ≤ 8 min
+    _pullRetry?.cancel();
+    _pullRetry = Timer(wait, () {
+      if (uid == _uid) unawaited(_syncCloud(attempt + 1));
+    });
   }
 
   /// Deletes everything stored for [uid], in the cloud and on this device
   /// (account deletion). Pending edits are dropped, not uploaded.
   Future<void> eraseAccount(String uid) async {
     _cloudTimer?.cancel();
-    _cloudDirty.clear();
+    _pullRetry?.cancel();
     _dirty.clear();
-    await cloud?.delete(uid);
+    await _syncing; // let a round in flight finish before deleting
     final p = _prefs ?? await SharedPreferences.getInstance();
+    if (uid == _uid) {
+      // Unbind first: a later sync (app paused) would otherwise find no
+      // cloud document and upload the deleted account's data again.
+      _uid = 'anon';
+      _base.clear();
+      _loadFromPrefs(p);
+      revision++;
+      notifyListeners();
+    }
+    await cloud?.delete(uid);
     for (final k in p.getKeys().where((k) => k.startsWith('bingely.$uid.')).toList()) {
       await p.remove(k);
     }
@@ -302,12 +442,13 @@ class AppState extends ChangeNotifier {
   /// Sends queued edits now (e.g. before sign-out or when the app pauses).
   Future<void> syncNow() async {
     await _flush();
-    await _flushCloud();
+    await _syncCloud();
   }
 
   @override
   void dispose() {
     _cloudTimer?.cancel();
+    _pullRetry?.cancel();
     super.dispose();
   }
 
@@ -372,7 +513,6 @@ class AppState extends ChangeNotifier {
   void _mutate(List<String> keys, void Function() fn) {
     fn();
     _dirty.addAll(keys);
-    _cloudDirty.addAll(keys);
     revision++;
     notifyListeners();
     _scheduleSave();
@@ -449,6 +589,9 @@ class AppState extends ChangeNotifier {
   void toggleWatched(String episodeId) =>
       setWatched(episodeId, !_watchedEpisodes.contains(episodeId));
   void setWatched(String episodeId, bool watched) {
+    // Already so: re-stamping would move it in the history and send Trakt a
+    // second play.
+    if (isWatched(episodeId) == watched) return;
     _mutate(_watchKeys, () {
       if (watched) {
         _addWatched(episodeId);
@@ -463,7 +606,13 @@ class AppState extends ChangeNotifier {
   /// Marks every supplied episode watched (or unwatched) in one write —
   /// used by the season-level check and the "mark all" actions.
   void setManyWatched(Iterable<String> episodeIds, bool watched) {
-    final ids = episodeIds.toList();
+    // Only the ones that change ("mark season" passes the whole season,
+    // including episodes already watched: no new stamp, no second play).
+    final ids = [
+      for (final id in episodeIds.toSet())
+        if (isWatched(id) != watched) id
+    ];
+    if (ids.isEmpty) return;
     _mutate(_watchKeys, () {
       for (final id in ids) {
         if (watched) {
@@ -509,10 +658,20 @@ class AppState extends ChangeNotifier {
   /// recorded (legacy data) sort last but are still listed, so nothing the
   /// user has marked is invisible to the history sheet.
   List<String> get watchHistory {
-    final ids = _watchedEpisodes.toList();
-    ids.sort((a, b) => (_watchedAt[b] ?? 0).compareTo(_watchedAt[a] ?? 0));
-    return ids;
+    // Sorted once per change, not on every rebuild of a history list.
+    if (_historyRevision != revision) {
+      _history = List.unmodifiable(_watchedEpisodes.toList()
+        ..sort((a, b) => (_watchedAt[b] ?? 0).compareTo(_watchedAt[a] ?? 0)));
+      _historyRevision = revision;
+    }
+    return _history;
   }
+
+  List<String> _history = const [];
+  int _historyRevision = -1;
+
+  /// Watched episode count per title id (read-only view).
+  Map<String, int> get watchedPerTitle => UnmodifiableMapView(_watchedPerTitle);
 
   /// When the user last marked any episode of [titleId] watched.
   DateTime? lastWatchedAt(String titleId) {
@@ -610,7 +769,8 @@ class AppState extends ChangeNotifier {
   }
   bool hasService(String name) => _services.contains(name);
   // shortcut: saved on this device only until firestore.rules (which lists
-  // 'services') is deployed; then add 'services' to persistedKeys/_rawValue.
+  // 'services') is deployed; then treat it like 'favorites' in persistedKeys,
+  // _rawValue, decodeSynced and _loadFrom.
   void toggleService(String name) {
     if (!_services.remove(name)) _services.add(name);
     _dirty.add('services');

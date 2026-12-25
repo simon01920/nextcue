@@ -565,6 +565,7 @@ class _TraktDeviceDialogState extends State<_TraktDeviceDialog> {
   String? _error;
   Timer? _poll;
   DateTime? _deadline;
+  Duration _interval = const Duration(seconds: 5);
 
   @override
   void initState() {
@@ -585,8 +586,9 @@ class _TraktDeviceDialogState extends State<_TraktDeviceDialog> {
       setState(() {
         _code = code;
         _deadline = DateTime.now().add(code.expiresIn);
+        _interval = code.interval;
       });
-      _schedule(code.interval);
+      _schedule(_interval);
     } on TraktException catch (e) {
       if (mounted) setState(() => _error = e.message);
     }
@@ -611,10 +613,12 @@ class _TraktDeviceDialogState extends State<_TraktDeviceDialog> {
           if (DateTime.now().isAfter(_deadline!)) {
             setState(() => _error = 'The code expired. Try again.');
           } else {
-            _schedule(code.interval);
+            _schedule(_interval);
           }
         case 'slow_down':
-          _schedule(code.interval * 2);
+          // Trakt asks for a slower pace from now on, not just once.
+          _interval += const Duration(seconds: 5);
+          _schedule(_interval);
         case 'denied':
           setState(() => _error = 'Access was denied on Trakt.');
         case 'app_limit':

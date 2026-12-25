@@ -50,6 +50,34 @@ class TraktIds {
   Future<int?> traktEpisodeId(int tvdbEpisodeId) =>
       _traktId('/search/tvdb/$tvdbEpisodeId', 'episode');
 
+  /// Trakt's season and number for a TVDB episode. Trakt numbers episodes
+  /// from TMDB, which differs from TVDB's default order for many anime and
+  /// some other shows, so Trakt paths must never reuse TVDB's numbers.
+  Future<(int, int)?> traktEpisodeNumbers(int tvdbEpisodeId) async {
+    final rows = await trakt.get('/search/tvdb/$tvdbEpisodeId',
+        query: {'type': 'episode'}, cacheFor: _forever) as List? ?? const [];
+    for (final r in rows.cast<Map<String, dynamic>>()) {
+      final e = r['episode'] as Map<String, dynamic>?;
+      final s = e?['season'], n = e?['number'];
+      if (s is int && n is int) return (s, n);
+    }
+    return null;
+  }
+
+  /// A show's Trakt numbering: `"season:number"` -> TVDB episode id.
+  /// Cached for a week (new episodes appear; old ones rarely move).
+  Future<Map<String, int>> traktNumbering(int traktShowId) async {
+    final seasons = await trakt.get('/shows/$traktShowId/seasons',
+        query: {'extended': 'episodes'},
+        cacheFor: const Duration(days: 7)) as List? ?? const [];
+    return {
+      for (final s in seasons.cast<Map<String, dynamic>>())
+        for (final e in (s['episodes'] as List? ?? const []).cast<Map<String, dynamic>>())
+          if ((e['ids'] as Map?)?['tvdb'] is int)
+            '${s['number']}:${e['number']}': (e['ids'] as Map)['tvdb'] as int,
+    };
+  }
+
   /// Trakt's id for a movie: by IMDb first (Trakt's TVDB movie ids are
   /// sparse), then by TVDB.
   Future<int?> traktMovieId({required int tvdbId, String? imdbId}) async {

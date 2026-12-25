@@ -20,15 +20,16 @@ class TvdbApi {
       limiter =
           limiter ??
           RateLimiter(
-            maxRequests: 400,
-            per: const Duration(minutes: 1),
-            maxConcurrent: 10,
+            maxRequests: 40,
+            per: const Duration(seconds: 5),
+            maxConcurrent: 8,
           );
 
-  /// Requests go to our own API (which caches TVDB and holds the key), so
-  /// the budget only has to stay under its nginx limit (10 r/s per IP,
-  /// burst 40). The old 60/min queued whole screens behind each other:
-  /// a taste quiz or a tape could wait 40 s. Backs off fully after a 429.
+  /// Requests go to the NextCue server, which caches TVDB for everyone;
+  /// its nginx allows 10/s with a burst of 40 per address. 40 per 5 s stays
+  /// inside that (a cold watch list of 100 shows loads in seconds, not the
+  /// minutes a 60/min budget took, when titles past the 8 s wait limit
+  /// failed and dropped out of the list). A 429 still pauses everything.
   final RateLimiter limiter;
 
   static const String server = String.fromEnvironment(
@@ -57,6 +58,16 @@ class TvdbApi {
     return const Duration(hours: 24);
   }
 
+  /// How long past [ttlFor] an old answer still shows while it refreshes.
+  /// Titles and artwork: always. Episode lists, search and trending: one
+  /// more lifetime, then the caller waits, so a new episode isn't missed.
+  static Duration _swrFor(String path) =>
+      path.contains('/episodes') ||
+              path.startsWith('/search') ||
+              path.contains('/filter')
+          ? ttlFor(path)
+          : ApiCache.defaultMaxStale;
+
   Future<Map<String, dynamic>> _get(
     String path, [
     Map<String, String>? query,
@@ -69,7 +80,7 @@ class TvdbApi {
     final body = await cache.through(
       key: uri.toString(),
       ttl: ttlFor(path),
-      staleWhileRevalidate: ttlFor(path),
+      staleWhileRevalidate: _swrFor(path),
       fetch: () => _fetchRaw(path, uri),
     );
     return jsonDecode(body) as Map<String, dynamic>;

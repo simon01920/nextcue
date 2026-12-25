@@ -144,7 +144,7 @@ class _FeedCard extends StatelessWidget {
   const _FeedCard({required this.title});
   @override
   Widget build(BuildContext context) {
-    final tracked = context.watch<AppState>().statusOf(title.id) != null;
+    final tracked = context.select((AppState a) => a.statusOf(title.id) != null);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: GestureDetector(
@@ -297,65 +297,64 @@ class _DecideCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Watching revision keeps the count fresh as shows are added/removed.
-    context.watch<AppState>().revision;
-    return FutureBuilder<List<WatchlistEntry>>(
-      future: repo.showWatchlist(),
-      builder: (context, snap) {
-        final count = snap.data?.length ?? 0;
-        final enabled = count >= 2;
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(
-              AppSpacing.md, AppSpacing.md, AppSpacing.md, AppSpacing.xs),
-          child: Opacity(
-            opacity: enabled ? 1 : 0.45,
-            child: GestureDetector(
-              onTap: enabled ? () => context.push('/decide') : null,
-              child: GlassSurface(
-                stadium: true,
-                padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.xl, vertical: AppSpacing.lg),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: AppColors.accent.withValues(alpha: 0.18),
-                        border: Border.all(
-                            color:
-                                AppColors.accent.withValues(alpha: 0.4)),
-                      ),
-                      child: Icon(Icons.casino,
-                          color: AppColors.accentAlt, size: 24),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text("Can't pick? Decide for me",
-                              style: AppTextStyles.rowTitleList),
-                          const SizedBox(height: 2),
-                          Text(
-                            enabled
-                                ? 'Spin for one of your $count shows'
-                                : 'Add at least 2 shows to your watch list',
-                            style: AppTextStyles.subtitle,
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(Icons.chevron_right,
-                        color: AppColors.textMuted),
-                  ],
+    // The watch list's size straight from AppState: the old way rebuilt
+    // the whole watch list (every show's episodes) on every change, only
+    // to count it.
+    final count = context.select((AppState a) => [
+          ...a.idsWithStatus(TrackStatus.watching),
+          ...a.idsWithStatus(TrackStatus.planToWatch),
+        ].where((id) => id.startsWith('series')).length);
+    final enabled = count >= 2;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md, AppSpacing.md, AppSpacing.md, AppSpacing.xs),
+      child: Opacity(
+        opacity: enabled ? 1 : 0.45,
+        child: GestureDetector(
+          onTap: enabled ? () => context.push('/decide') : null,
+          child: GlassSurface(
+            stadium: true,
+            padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xl, vertical: AppSpacing.lg),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppColors.accent.withValues(alpha: 0.18),
+                    border: Border.all(
+                        color:
+                            AppColors.accent.withValues(alpha: 0.4)),
+                  ),
+                  child: Icon(Icons.casino,
+                      color: AppColors.accentAlt, size: 24),
                 ),
-              ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text("Can't pick? Decide for me",
+                          style: AppTextStyles.rowTitleList),
+                      const SizedBox(height: 2),
+                      Text(
+                        enabled
+                            ? 'Spin for one of your $count shows'
+                            : 'Add at least 2 shows to your watch list',
+                        style: AppTextStyles.subtitle,
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right,
+                    color: AppColors.textMuted),
+              ],
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }

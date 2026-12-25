@@ -69,6 +69,10 @@ class ApiCache {
   /// Single entry point: memory hit → persisted hit (TTL-checked) →
   /// coalesced network fetch → on failure, the newest stale copy (up to
   /// [maxStale] old). Only successful fetch results are stored.
+  ///
+  /// [staleWhileRevalidate]: a copy that expired less than this long ago is
+  /// returned at once and refreshed in the background for next time, instead
+  /// of making the caller wait for the network.
   Future<String> through({
     required String key,
     required Duration ttl,
@@ -77,11 +81,11 @@ class ApiCache {
     Duration? staleWhileRevalidate,
   }) {
     final now = _clock();
-    final swr = staleWhileRevalidate;
 
     // Tier 1: memory.
     final mem = _mem[key];
     if (mem != null && now.difference(mem.storedAt) < ttl) {
+      _remember(key, mem); // most recently used
       _touch(hashKey(key));
       return Future.value(mem.body);
     }
@@ -97,7 +101,7 @@ class ApiCache {
         );
         if (now.difference(storedAt) < ttl) {
           final body = obj['b'] as String;
-          _mem[key] = _MemEntry(body, storedAt);
+          _remember(key, _MemEntry(body, storedAt));
           _touch(hash);
           return Future.value(body);
         }
@@ -106,20 +110,13 @@ class ApiCache {
       // Corrupt entry — treat as miss.
     }
 
-    // Recently expired: answer instantly with the old copy and refresh in
-    // the background, so screens never wait on the network for data they
-    // already have.
-    if (swr != null) {
-      final old = _stale(key, hash, now, ttl + swr);
-      if (old != null) {
-        if (!_inFlight.containsKey(key)) {
-          final refresh = fetch().then((body) => _put(key, body),
-              onError: (Object _) {}).whenComplete(() {
-            _inFlight.remove(key);
-          });
-          _inFlight[key] = refresh.then((_) => old);
-        }
-        return Future.value(old);
+    // Expired but usable: hand it out now, refresh for next time, so screens
+    // never wait on the network for data they already have.
+    if (staleWhileRevalidate != null) {
+      final stale = _stale(key, hash, now, ttl + staleWhileRevalidate);
+      if (stale != null) {
+        _refresh(key, fetch);
+        return Future.value(stale);
       }
     }
 
@@ -156,6 +153,20 @@ class ApiCache {
   /// Number of times a stale copy was served because a fetch failed.
   int staleServed = 0;
 
+  /// Background refresh for stale-while-revalidate: one per key at a time; a failure
+  /// just leaves the stale copy for next time.
+  void _refresh(String key, Future<String> Function() fetch) {
+    if (_inFlight.containsKey(key)) return;
+    final f = fetch().then((body) {
+      _put(key, body);
+      return body;
+    }).whenComplete(() {
+      _inFlight.remove(key); // block body: see through()
+    });
+    _inFlight[key] = f;
+    f.ignore();
+  }
+
   String? _stale(String key, String hash, DateTime now, Duration maxStale) {
     final mem = _mem[key];
     if (mem != null && now.difference(mem.storedAt) < maxStale) {
@@ -181,9 +192,28 @@ class ApiCache {
     // Index flushed on next put/evict — avoids write churn on read hits.
   }
 
+  /// Memory tier budget, in characters of response text (bodies too big to
+  /// persist live only here, so without a cap a long session of browsing
+  /// kept every episode list it ever loaded).
+  static const int memoryBudgetChars = 8 * 1024 * 1024;
+  int _memChars = 0;
+
+  /// Stores [e] as the most recently used entry, dropping the least
+  /// recently used ones past [memoryBudgetChars].
+  void _remember(String key, _MemEntry e) {
+    final old = _mem.remove(key);
+    if (old != null) _memChars -= old.body.length;
+    _mem[key] = e;
+    _memChars += e.body.length;
+    while (_memChars > memoryBudgetChars && _mem.length > 1) {
+      final first = _mem.keys.first;
+      _memChars -= _mem.remove(first)!.body.length;
+    }
+  }
+
   void _put(String key, String body) {
     final now = _clock();
-    _mem[key] = _MemEntry(body, now);
+    _remember(key, _MemEntry(body, now));
     final size = body.length;
     if (size > maxEntryBytes) return; // memory-only
 
@@ -244,6 +274,7 @@ class ApiCache {
 
   Future<void> clear() async {
     _mem.clear();
+    _memChars = 0;
     for (final hash in _index.keys.toList()) {
       await _prefs.remove(_entryKey(hash));
     }

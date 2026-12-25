@@ -170,7 +170,18 @@ function traktBroker({ store, clientId, clientSecret, key, fetchImpl = fetch, no
       job = refresh(uid, row).finally(() => refreshing.delete(uid));
       refreshing.set(uid, job);
     }
-    return job;
+    try {
+      return await job;
+    } catch (e) {
+      // Trakt down or slow: the refresh window opens a day early, so the
+      // current token usually still works. Only a revoked connection (404)
+      // or an expired token is a real failure.
+      if (e instanceof TraktError && e.status === 404) throw e;
+      if (row.expiresAt - now() > 60_000) {
+        return { accessToken: tokensOf(row).access, expiresAt: row.expiresAt, username: row.username };
+      }
+      throw e instanceof TraktError ? e : new TraktError(502, 'Trakt is not reachable right now. Try again in a moment.');
+    }
   }
 
   /** Revokes at Trakt (best effort) and forgets the tokens. */

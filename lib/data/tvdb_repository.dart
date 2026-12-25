@@ -509,6 +509,24 @@ class TvdbRepository implements ContentRepository {
         metaLine: '',
       );
 
+  /// The TVDB episode id of a NextCue episode id, from its (cached) title.
+  Future<int?> episodeTvdbId(String episodeId) async {
+    final t = await titleById(episodeId.split(':').first);
+    for (final s in t.seasons) {
+      for (final e in s.episodes) {
+        if (e.id == episodeId) return e.tvdbId;
+      }
+    }
+    return null;
+  }
+
+  /// A show's episodes as TVDB episode id -> NextCue episode id.
+  Future<Map<int, String>> episodeKeys(String showId) async => {
+        for (final s in (await titleById(showId)).seasons)
+          for (final e in s.episodes)
+            if (e.tvdbId != null) e.tvdbId!: e.id,
+      };
+
   /// Loads [ids] concurrently, keeping input order and skipping titles that
   /// fail (one broken title must not sink a list).
   Future<List<MediaTitle>> _titlesOrdered(Iterable<String> ids) async {
@@ -550,7 +568,7 @@ class TvdbRepository implements ContentRepository {
   Future<List<UpcomingItem>> showUpcoming() async {
     if (_connected) {
       try {
-        return await _traktUpcoming();
+        return await _traktUpcomingCached();
       } catch (_) {
         // Fall back to the TVDB air dates below.
       }
@@ -667,8 +685,9 @@ class TvdbRepository implements ContentRepository {
           : trending(kind);
     }
     final s = appState;
+    // Per account: these are the signed-in user's own recommendations.
     // Re-rank when the inputs change (taste, library size, connection).
-    final key = 'forYou:${kind.name}:$_connected:${s.tasteGenres.join()}:'
+    final key = 'forYou:${kind.name}:${s.uid}:$_connected:${s.tasteGenres.join()}:'
         '${s.tasteSeeds.join()}:${s.tasteDisliked.join()}:'
         '${s.trackedIds.length}:${s.ratings.length}';
     return _memoList(key, () async {
@@ -815,6 +834,27 @@ class TvdbRepository implements ContentRepository {
   /// AniList trending anime: the "Top for you" rail without Trakt.
   Future<List<MediaTitle>> _aniTop() async =>
       (await anilist.trendingAnime()).map(_fromAniList).toList();
+
+  /// The Trakt calendar, reused for 10 minutes per account and tracked set
+  /// (Upcoming rebuilds often; the calendar changes rarely).
+  Future<List<UpcomingItem>> _traktUpcomingCached() {
+    final key = '${appState.uid}|${appState.trackedIds.join(',')}';
+    final hit = _traktCalendar;
+    if (hit != null &&
+        hit.$1 == key &&
+        DateTime.now().difference(hit.$2) < const Duration(minutes: 10)) {
+      return hit.$3;
+    }
+    final f = _traktUpcoming();
+    _traktCalendar = (key, DateTime.now(), f);
+    f.catchError((Object _) {
+      if (identical(_traktCalendar?.$3, f)) _traktCalendar = null;
+      return const <UpcomingItem>[];
+    });
+    return f;
+  }
+
+  (String, DateTime, Future<List<UpcomingItem>>)? _traktCalendar;
 
   /// The connected user's Trakt calendar (next 33 days), with real air
   /// times.
@@ -1099,10 +1139,19 @@ class TvdbRepository implements ContentRepository {
     if (path == null) return const [];
     var where = path;
     if (episodeId != null) {
-      // Episode ids are `series-<tvdb>:<season>:<number>`.
+      // Episode ids are `series-<tvdb>:<season>:<number>` in TVDB's order;
+      // Trakt's numbers can differ, so ask Trakt by the TVDB episode id.
       final p = episodeId.split(':');
       if (p.length != 3) return const [];
-      where = '$path/seasons/${p[1]}/episodes/${p[2]}';
+      (int, int)? trakts;
+      try {
+        final tvdbEp = await episodeTvdbId(episodeId);
+        if (tvdbEp != null) trakts = await _traktIds!.traktEpisodeNumbers(tvdbEp);
+      } catch (_) {
+        // Lookup failed: TVDB's numbers are right for most shows.
+      }
+      final (s, n) = trakts ?? (int.parse(p[1]), int.parse(p[2]));
+      where = '$path/seasons/$s/episodes/$n';
     }
     return _comments(await trakt!.get(
         '/$where/comments/${newest ? 'newest' : 'likes'}',

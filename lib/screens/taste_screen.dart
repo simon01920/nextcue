@@ -172,7 +172,9 @@ class _TasteScreenState extends State<TasteScreen> {
     if (context.canPop()) {
       context.pop();
     } else {
-      context.go('/explore/discover');
+      // A link opened before this account existed waits behind the quiz.
+      context.go(GoRouterState.of(context).uri.queryParameters['from'] ??
+          '/explore/discover');
     }
   }
 

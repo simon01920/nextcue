@@ -103,17 +103,9 @@ class TapeStates {
     return TapePose.pulled;
   }
 
-  /// Watched episode count per title in one pass over the watch history.
-  static Map<String, int> watchedCounts(AppState s) {
-    final counts = <String, int>{};
-    for (final id in s.watchHistory) {
-      final i = id.indexOf(':');
-      if (i <= 0) continue;
-      final t = id.substring(0, i);
-      counts[t] = (counts[t] ?? 0) + 1;
-    }
-    return counts;
-  }
+  /// Watched episode count per title (kept up to date by AppState; no pass
+  /// over, or sort of, the whole watch history).
+  static Map<String, int> watchedCounts(AppState s) => s.watchedPerTitle;
 
   static String describe(TapeState st, {required bool isMovie}) {
     switch (st.kind) {

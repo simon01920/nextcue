@@ -42,6 +42,7 @@ GoRouter buildRouter(AuthController auth,
     {ValueNotifier<bool>? onboarded, AppState? appState}) {
   final shellKey = GlobalKey<NavigatorState>();
   final seen = onboarded ?? ValueNotifier(true);
+  var wasLoggedIn = false;
 
   return GoRouter(
     initialLocation: '/shows/watchlist',
@@ -54,9 +55,25 @@ GoRouter buildRouter(AuthController auth,
         return auth.loggedIn ? '/shows/watchlist' : '/login';
       }
       final onLogin = state.uri.path == '/login';
-      if (!auth.loggedIn) return onLogin ? null : '/login';
+      // A link opened while signed out (a shared /series/... page) comes
+      // back after login and verification instead of the watch list.
+      final from = state.uri.queryParameters['from'];
+      final back = from != null && from.startsWith('/') && !from.startsWith('//')
+          ? from
+          : null; // only paths inside the app: no open redirect
+      String carry(String path) =>
+          back == null ? path : '$path?from=${Uri.encodeComponent(back)}';
+      if (!auth.loggedIn) {
+        if (onLogin) return null;
+        final here = state.uri.toString();
+        // Not after logging out: the next login may be another account.
+        return wasLoggedIn || here.startsWith('/shows/watchlist') || here == '/'
+            ? '/login'
+            : '/login?from=${Uri.encodeComponent(here)}';
+      }
+      wasLoggedIn = true;
       final onVerify = state.uri.path == '/verify-email';
-      if (auth.needsVerification) return onVerify ? null : '/verify-email';
+      if (auth.needsVerification) return onVerify ? null : carry('/verify-email');
       // A brand-new account (nothing tracked, cloud copy loaded) gets the
       // taste quiz once; it can be skipped and retaken from Explore.
       final onTaste = state.uri.path == '/taste';
@@ -70,9 +87,9 @@ GoRouter buildRouter(AuthController auth,
           !s.tasteAsked &&
           s.trackedIds.isEmpty &&
           a.email != demoEmail) {
-        return '/taste';
+        return carry('/taste');
       }
-      if (onLogin || onVerify) return '/shows/watchlist';
+      if (onLogin || onVerify) return back ?? '/shows/watchlist';
       return null;
     },
     routes: [

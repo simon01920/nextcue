@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:showtrack/data/mock_repository.dart';
 import 'package:showtrack/data/repository.dart';
 import 'package:showtrack/models/models.dart';
@@ -446,6 +447,75 @@ void main() {
       expect(state.isWatched('279830:1:11'), isFalse,
           reason: 'tapping a ticked episode must untick it');
       await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('a link opened while signed out returns after login',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final auth = AuthController(LocalAuthService());
+      final router = buildRouter(auth);
+      late BuildContext ctx;
+      await tester.pumpWidget(Builder(builder: (c) {
+        ctx = c;
+        return const SizedBox();
+      }));
+      String? go(String location) {
+        final uri = Uri.parse(location);
+        return router.configuration.topRedirect(
+            ctx,
+            GoRouterState(router.configuration,
+                uri: uri,
+                matchedLocation: uri.path,
+                fullPath: uri.path,
+                pathParameters: const {},
+                pageKey: const ValueKey('t'))) as String?;
+      }
+
+      expect(go('/series/series-1'), '/login?from=%2Fseries%2Fseries-1');
+      expect(go('/shows/watchlist'), '/login');
+      await tester.runAsync(
+          () => auth.register('deep@link.co', 'Tape4Rewind', 'Deep'));
+      expect(go('/login?from=%2Fseries%2Fseries-1'), '/series/series-1');
+      expect(go('/login'), '/shows/watchlist');
+      expect(go('/login?from=%2F%2Fevil.example'), '/shows/watchlist',
+          reason: 'no redirect off the app');
+      await tester.runAsync(auth.logout);
+      expect(go('/settings'), '/login',
+          reason: 'the next login may be another account');
+    });
+
+    testWidgets('a new account keeps the link through the taste quiz',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final auth = AuthController(LocalAuthService());
+      final state = AppState();
+      final router = buildRouter(auth, appState: state);
+      late BuildContext ctx;
+      await tester.pumpWidget(Builder(builder: (c) {
+        ctx = c;
+        return const SizedBox();
+      }));
+      String? go(String location) {
+        final uri = Uri.parse(location);
+        return router.configuration.topRedirect(
+            ctx,
+            GoRouterState(router.configuration,
+                uri: uri,
+                matchedLocation: uri.path,
+                fullPath: uri.path,
+                pathParameters: const {},
+                pageKey: const ValueKey('t'))) as String?;
+      }
+
+      await tester.runAsync(() async {
+        await auth.register('quiz@link.co', 'Tape4Rewind', 'Quiz');
+        await state.bind(auth.account!.uid);
+      });
+      expect(go('/login?from=%2Fseries%2Fseries-1'),
+          '/taste?from=%2Fseries%2Fseries-1');
+      state.saveTaste();
+      expect(go('/login?from=%2Fseries%2Fseries-1'), '/series/series-1');
+      await tester.pump(const Duration(seconds: 1));
     });
 
     test('the router exposes /browse so the BROWSE ALL buttons resolve', () {

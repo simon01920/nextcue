@@ -50,9 +50,9 @@ class _AuthScreenState extends State<AuthScreen> {
       TextInput.finishAutofillContext();
       // Router redirect takes over on success.
     } on AuthException catch (e) {
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
     } catch (e) {
-      setState(() => _error = 'Something went wrong. Try again.');
+      if (mounted) setState(() => _error = 'Something went wrong. Try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -126,9 +126,9 @@ class _AuthScreenState extends State<AuthScreen> {
         await auth.register(demoEmail, demoPassword, demoDisplayName);
       }
     } on AuthException catch (e) {
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
     } catch (e) {
-      setState(() => _error = 'Something went wrong. Try again.');
+      if (mounted) setState(() => _error = 'Something went wrong. Try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

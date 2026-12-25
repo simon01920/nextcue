@@ -84,7 +84,8 @@ class _Banner extends StatelessWidget {
   const _Banner({required this.title});
   @override
   Widget build(BuildContext context) {
-    final appState = context.watch<AppState>();
+    final appState = context.read<AppState>();
+    final banner = context.select((AppState a) => a.bannerOverride(title.id));
     return SizedBox(
       height: AppLayout.bannerExpanded,
       child: Stack(
@@ -92,8 +93,7 @@ class _Banner extends StatelessWidget {
         children: [
           Poster(
               radius: 0,
-              imageAsset:
-                  appState.bannerOverride(title.id) ?? title.banner,
+              imageAsset: banner ?? title.banner,
               label: title.name),
           const DecoratedBox(
             decoration: BoxDecoration(
@@ -707,34 +707,58 @@ class _CommentsRow extends StatelessWidget {
   }
 }
 
-class _EpisodesTab extends StatelessWidget {
+class _EpisodesTab extends StatefulWidget {
   final MediaTitle title;
   const _EpisodesTab({required this.title});
   @override
+  State<_EpisodesTab> createState() => _EpisodesTabState();
+}
+
+class _EpisodesTabState extends State<_EpisodesTab> {
+  final Set<int> _open = {}; // expanded season numbers
+
+  @override
   Widget build(BuildContext context) {
-    return SliverList(
-      delegate: SliverChildListDelegate([
-        Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child:
-              Text('Continue tracking', style: AppTextStyles.rowTitleList),
-        ),
-        _ContinueRail(title: title),
-        Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Row(
-            children: [
-              Expanded(
-                  child: Text('All episodes',
-                      style: AppTextStyles.rowTitleList)),
-              Icon(Icons.check_circle_outline,
-                  color: AppColors.textMuted),
-            ],
+    final title = widget.title;
+    // One flat lazy list (season headers + the open seasons' episodes): an
+    // open 100-episode season builds, and loads thumbnails for, only the
+    // rows on screen instead of all of them at once.
+    final rows = <Widget Function()>[
+      () => Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Text('Continue tracking',
+                style: AppTextStyles.rowTitleList),
           ),
-        ),
-        for (final s in title.seasons) _SeasonGroup(title: title, season: s),
-        const SizedBox(height: AppSpacing.xl),
-      ]),
+      () => _ContinueRail(title: title),
+      () => Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Row(
+              children: [
+                Expanded(
+                    child: Text('All episodes',
+                        style: AppTextStyles.rowTitleList)),
+                Icon(Icons.check_circle_outline, color: AppColors.textMuted),
+              ],
+            ),
+          ),
+      for (final s in title.seasons) ...[
+        () => _SeasonGroup(
+              key: ValueKey('season-${s.number}'),
+              season: s,
+              expanded: _open.contains(s.number),
+              onToggle: () => setState(() =>
+                  _open.contains(s.number) ? _open.remove(s.number) : _open.add(s.number)),
+            ),
+        if (_open.contains(s.number))
+          for (final ep in s.episodes)
+            () => _EpisodeRowExpanded(
+                key: ValueKey(ep.id), title: title, ep: ep),
+      ],
+      () => const SizedBox(height: AppSpacing.xl),
+    ];
+    return SliverList.builder(
+      itemCount: rows.length,
+      itemBuilder: (context, i) => rows[i](),
     );
   }
 }
@@ -794,26 +818,26 @@ class _ContinueRail extends StatelessWidget {
   }
 }
 
-class _SeasonGroup extends StatefulWidget {
-  final MediaTitle title;
+class _SeasonGroup extends StatelessWidget {
   final SeasonRef season;
-  const _SeasonGroup({required this.title, required this.season});
-  @override
-  State<_SeasonGroup> createState() => _SeasonGroupState();
-}
+  final bool expanded;
+  final VoidCallback onToggle;
+  const _SeasonGroup({
+    super.key,
+    required this.season,
+    required this.expanded,
+    required this.onToggle,
+  });
 
-class _SeasonGroupState extends State<_SeasonGroup> {
-  bool _expanded = false;
   @override
   Widget build(BuildContext context) {
-    final s = widget.season;
+    final s = season;
     // Counts come from AppState (the live source of truth), not the model's
     // seed flags — otherwise the header and progress bar never move when you
-    // tick episodes off.
-    final appState = context.watch<AppState>();
+    // tick episodes off. select: only this season's count rebuilds it.
     final ids = [for (final e in s.episodes) e.id];
-    final watched =
-        ids.where((id) => appState.isWatched(id)).length;
+    final watched = context
+        .select((AppState a) => ids.where(a.isWatched).length);
     final total = ids.length;
     final allWatched = total > 0 && watched == total;
     final progress = total == 0 ? 0.0 : watched / total;
@@ -821,7 +845,7 @@ class _SeasonGroupState extends State<_SeasonGroup> {
     return Column(
       children: [
         InkWell(
-          onTap: () => setState(() => _expanded = !_expanded),
+          onTap: onToggle,
           child: Padding(
             padding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.md, vertical: AppSpacing.md),
@@ -829,7 +853,7 @@ class _SeasonGroupState extends State<_SeasonGroup> {
               children: [
                 Text(s.label, style: AppTextStyles.rowTitle),
                 const SizedBox(width: AppSpacing.xs),
-                Icon(_expanded ? Icons.expand_less : Icons.expand_more,
+                Icon(expanded ? Icons.expand_less : Icons.expand_more,
                     color: AppColors.textPrimary),
                 const Spacer(),
                 Text('$watched/$total', style: AppTextStyles.microCaps),
@@ -861,8 +885,6 @@ class _SeasonGroupState extends State<_SeasonGroup> {
           ),
         ),
         WatchProgressBar(progress),
-        if (_expanded)
-          for (final ep in s.episodes) _EpisodeRowExpanded(title: widget.title, ep: ep),
       ],
     );
   }
@@ -871,7 +893,7 @@ class _SeasonGroupState extends State<_SeasonGroup> {
 class _EpisodeRowExpanded extends StatelessWidget {
   final MediaTitle title;
   final EpisodeRef ep;
-  const _EpisodeRowExpanded({required this.title, required this.ep});
+  const _EpisodeRowExpanded({super.key, required this.title, required this.ep});
   @override
   Widget build(BuildContext context) {
     return InkWell(
@@ -913,7 +935,7 @@ class _EpCheck extends StatelessWidget {
     // AppState alone decides watched-ness. OR-ing the model's seed flag in
     // here used to pin seeded episodes to "watched" forever: the tap wrote
     // false, the flag forced true again, and the control looked dead.
-    final watched = context.watch<AppState>().isWatched(episodeId);
+    final watched = context.select((AppState a) => a.isWatched(episodeId));
     return WatchCheck(
       watched: watched,
       onTap: () =>

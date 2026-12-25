@@ -341,13 +341,18 @@ class _UpcomingBody extends StatefulWidget {
 
 class _UpcomingBodyState extends State<_UpcomingBody> {
   Future<List<UpcomingItem>>? _future;
-  int _revision = -1;
+  String? _tracked;
 
   @override
   Widget build(BuildContext context) {
-    final appState = context.watch<AppState>();
-    if (_future == null || appState.revision != _revision) {
-      _revision = appState.revision;
+    final appState = context.watch<AppState>(); // the filters below
+    // What to fetch depends on which shows are tracked, not on every tick,
+    // rating or reaction (each refetch is a Trakt calendar call when
+    // connected).
+    final tracked =
+        appState.trackedIds.where((id) => id.startsWith('series')).join(',');
+    if (_future == null || tracked != _tracked) {
+      _tracked = tracked;
       _future = widget.repo.showUpcoming();
     }
     return FutureBuilder<List<UpcomingItem>>(

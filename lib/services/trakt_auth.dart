@@ -168,14 +168,23 @@ class TraktAuth extends ChangeNotifier {
 
   /// A current access token; null when Trakt isn't connected. Matches
   /// [TraktTokenSource], so it plugs into [TraktApi.token].
-  Future<String?> accessToken({bool refresh = false}) async {
+  Future<String?> accessToken({bool refresh = false}) {
     final exp = _expiresAt;
     if (!refresh &&
         _access != null &&
         exp != null &&
         exp.isAfter(DateTime.now().add(const Duration(minutes: 5)))) {
-      return _access;
+      return Future.value(_access);
     }
+    // Every Trakt call waiting on an expired token shares one server call.
+    return _fetching ??= _fetchToken().whenComplete(() {
+      _fetching = null;
+    });
+  }
+
+  Future<String?>? _fetching;
+
+  Future<String?> _fetchToken() async {
     final (status, body) = await _call('GET', '/trakt/token');
     if (status == 200) {
       _take(body);
